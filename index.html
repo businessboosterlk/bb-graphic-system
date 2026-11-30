@@ -542,6 +542,21 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .pillar-item label{flex:1;cursor:pointer;font-size:0.88rem;color:var(--text-2);transition:color .15s}
 .pillar-item input[type="checkbox"]{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 .pillar-item input:checked+label{color:var(--green);text-decoration:line-through}
+/* A ROW THAT READS LIKE A DAY (29 Nov 2026): the clock time it belongs at, the
+   label, how it is done and the one thing that breaks when nobody does it.
+   The strike-through stays on the LABEL only: striking the whole row made the
+   reason unreadable the moment it was ticked, which is when it matters least
+   but is still the thing that explains the list. */
+.pillar-item.pi-rich{align-items:flex-start;padding:11px 0}
+.pillar-item.pi-rich input[type="checkbox"]{margin-top:2px;flex-shrink:0}
+.pillar-item.pi-rich label{display:flex;flex-direction:column;gap:3px;text-decoration:none}
+.pillar-item.pi-rich input:checked+label{color:var(--text-2);text-decoration:none}
+.pillar-item.pi-rich input:checked+label .pi-label{color:var(--green);text-decoration:line-through}
+.pi-head{display:flex;align-items:baseline;gap:9px}
+.pi-time{font-size:0.66rem;font-weight:800;letter-spacing:0.04em;color:var(--text-3);flex-shrink:0}
+.pi-label{font-size:0.88rem;font-weight:600;color:var(--text-2)}
+.pi-sub{font-size:0.74rem;color:var(--text-3);line-height:1.4}
+.pi-breaks{font-size:0.68rem;color:var(--text-3);opacity:0.72;line-height:1.4}
 .pillar-progress{margin-top:12px}
 
 /* ═══════════════ TABLE ═══════════════ */
@@ -2181,7 +2196,7 @@ async function renderHeadPillars(){
   if(!isGraphicHead()){ el.innerHTML=''; return; }
   const who = currentUser.name, today = todayStr();
   const pst = await pillarState(who);
-  const done = HEAD_PILLARS.filter(i=>!!pst[i]).length;
+  const done = HEAD_PILLARS.filter(i=>pillarOn(pst,i)).length;
   const pct = Math.round(done/HEAD_PILLARS.length*100);
   el.innerHTML =
     '<div class="panel" style="margin-bottom:20px;border-color:var(--accent)">'
@@ -2190,12 +2205,8 @@ async function renderHeadPillars(){
     +   '<span style="font-size:0.72rem;font-weight:800;color:'+(done===HEAD_PILLARS.length?'var(--green)':'var(--text-3)')+'">'
     +     done+' of '+HEAD_PILLARS.length+' done</span></h3>'
     + '<div class="pillar-progress mb-3"><div class="progress-bar"><div class="progress-fill" style="width:'+pct+'%;background:'+(done===HEAD_PILLARS.length?'var(--green)':'var(--accent)')+'"></div></div></div>'
-    + HEAD_PILLARS.map((item,i)=>{
-        const on = !!pst[item];
-        return '<div class="pillar-item"><input type="checkbox" id="hp_'+i+'" '+(on?'checked':'')
-             + ' onchange="togglePillar(\''+who+'\',\''+item.replace(/'/g,"\\'")+'\',this.checked);setTimeout(renderHeadPillars,400)">'
-             + '<label for="hp_'+i+'">'+esc(item)+'</label></div>';
-      }).join('')
+    + HEAD_PILLARS.map((item,i)=>pillarRowHtml('hp_'+i, item, pillarOn(pst,item),
+        'togglePillar(\''+who+'\',\''+item.key+'\',this.checked);setTimeout(renderHeadPillars,400)')).join('')
     + '</div>';
 }
 
@@ -4090,22 +4101,65 @@ async function quickMove(id, newStage){
 // ═══════════════════════════════════════
 // PILLARS
 // ═══════════════════════════════════════
+/* STABLE KEYS, SEPARATE LABELS (29 Nov 2026). Until today this file stored a
+   pillar by its LABEL TEXT: togglePillar wrote state['Head Review Cleared'].
+   So renaming a label orphaned every tick already saved under the old words,
+   silently, and the count started again at zero. Measured on the live table
+   before the change: 74 label keyed ticks for Farhath over 18 days, plus 19
+   for Suhana and 4 for Amjath. The Video and SMM systems have always written
+   a stable key, which is why Ushane's ticks survived three label changes.
+   This file now does the same. `key` is what is written and what the server
+   counts, `label` is only what is read on screen, and `was` is the old label
+   text, which is read as a tick but never written again and never deleted.
+   Nothing on disk or in the database is rewritten: the old rows keep their
+   own words and are still readable as the day each person reported. */
 const PILLAR_ITEMS = [
-  'System Check','Brief Review','Client Folder Update','Design Upload','Team Update','Close Day'
+  {key:'system_check',         time:'', label:'System Check',         sub:'',  breaks:'', was:'System Check'},
+  {key:'brief_review',         time:'', label:'Brief Review',         sub:'',  breaks:'', was:'Brief Review'},
+  {key:'client_folder_update', time:'', label:'Client Folder Update', sub:'',  breaks:'', was:'Client Folder Update'},
+  {key:'design_upload',        time:'', label:'Design Upload',        sub:'',  breaks:'', was:'Design Upload'},
+  {key:'team_update',          time:'', label:'Team Update',          sub:'',  breaks:'', was:'Team Update'},
+  {key:'close_day',            time:'', label:'Close Day',            sub:'',  breaks:'', was:'Close Day'},
 ];
-/* THE GRAPHIC HEAD RUNS THE DAY, so his list is not a designer's list.
-   Five of these are Thulaib's own words. Two are taken from the board itself:
-   `head_review` is a real stage that only a head clears, and a day that is not
-   closed is a day nobody can report on. */
+/* THE GRAPHIC HEAD RUNS THE DAY, so his list is not a designer's list. Seven,
+   down his own day, agreed by Thulaib on 29 November 2026 in section 2 of
+   ~/bb-systems/team-pillars/DESIGN.md. Two changed from the list he was
+   ticking. "Client Chats" is OUT and "Briefs in" is IN, because Farhath does
+   not own client threads, the SMMs do, and what arrives at the graphic head is
+   briefs: Amjath's oldest brief is 10 days overdue. "Head Review Cleared" is
+   now "Head review under two days", because 29 finished designs sit in the
+   head_review queue right now, the oldest 42 days old, and a pillar that says
+   cleared can be ticked while the queue grows.
+   Briefs in carries no `was`. The four old "Client Chats" ticks stay in their
+   rows untouched and are NOT counted as Briefs in, because that would be this
+   file claiming he did a job he was never asked to do. */
 const HEAD_PILLARS = [
-  'System Check',            // everything loads, nothing is broken
-  'Work Assigned',           // every designer has their day's work
-  'Yesterday Confirmed',     // each designer says what actually closed
-  'Head Review Cleared',     // the posts waiting on the head, from the board
-  'Pending Changes',         // revisions and client changes chased
-  'Client Chats',            // new work coming in from the client threads
-  'Close Day'                // log what moved and what is stuck
+  {key:'system_check',        time:'08:30', label:'Systems check',               sub:'Every board and system opened, nothing broken',       breaks:'A broken board costs the whole team a day',               was:'System Check'},
+  {key:'work_assigned',       time:'08:45', label:'Work assigned',               sub:'Every designer has today\'s work on the board',        breaks:'A designer sits idle until somebody asks',                was:'Work Assigned'},
+  {key:'yesterday_confirmed', time:'09:30', label:'Yesterday confirmed',         sub:'Each designer says what actually closed yesterday',   breaks:'The board says done and the client has nothing',          was:'Yesterday Confirmed'},
+  {key:'head_review_2d',      time:'11:00', label:'Head review under two days',  sub:'Nothing waiting on him older than two days',          breaks:'29 finished designs wait on one person. They do right now', was:'Head Review Cleared'},
+  {key:'briefs_in',           time:'14:00', label:'Briefs in',                   sub:'Every brief that arrived today read and queued',      breaks:'A designer has nothing to start tomorrow',                was:''},
+  {key:'changes_chased',      time:'16:00', label:'Changes chased',              sub:'Revisions and client changes chased to done',         breaks:'A client\'s revision is never done and nobody chases it', was:'Pending Changes'},
+  {key:'close_day',           time:'17:30', label:'Close day',                   sub:'Log what moved and what is stuck',                    breaks:'Nobody can say what moved today',                        was:'Close Day'},
 ];
+/* ONE TICK, READ TWO WAYS. The new key first, then the old label text if the
+   row still carries it, so a day Farhath ticked this morning under the old
+   words still reads as ticked this afternoon. A tick only ever WRITES the key. */
+function pillarOn(state, item){
+  if(!state) return false;
+  if(state[item.key]===true) return true;
+  return !!(item.was && state[item.was]===true);
+}
+function pillarRowHtml(domId, item, on, onchange){
+  return '<div class="pillar-item pi-rich"><input type="checkbox" id="'+domId+'" '+(on?'checked':'')
+       + ' onchange="'+onchange+'">'
+       + '<label for="'+domId+'"><span class="pi-head">'
+       +   (item.time?'<span class="pi-time">'+esc(item.time)+'</span>':'')
+       +   '<span class="pi-label">'+esc(item.label)+'</span></span>'
+       +   (item.sub?'<span class="pi-sub">'+esc(item.sub)+'</span>':'')
+       +   (item.breaks?'<span class="pi-breaks">If skipped: '+esc(item.breaks)+'</span>':'')
+       + '</label></div>';
+}
 /* Which list a person gets. A head's own row shows the head list; every
    designer's row shows the designer list, including when a head is looking at
    the whole team. */
@@ -4131,13 +4185,13 @@ async function renderPillars(){
     const items = pillarsFor(who);
     const isHeadRow = items===HEAD_PILLARS;
     html += `<div class="pillar-card"><h4>${who}'s Daily Pillars${isHeadRow?' <span style="font-size:0.66rem;font-weight:800;color:var(--accent);letter-spacing:0.06em">GRAPHIC HEAD</span>':''}</h4>`;
-    const checkedCount = items.filter(it=>!!pst[it]).length;
+    const checkedCount = items.filter(it=>pillarOn(pst,it)).length;
     const pct = Math.round(checkedCount/items.length*100);
     html += `<div class="pillar-progress mb-3"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:var(--green)"></div></div><div class="progress-label"><span>${checkedCount}/${items.length}</span><span>${pct}%</span></div></div>`;
 
     items.forEach((item,i)=>{
-      const checked = !!pst[item];
-      html += `<div class="pillar-item"><input type="checkbox" id="pill_${who}_${i}" ${checked?'checked':''} onchange="togglePillar('${who}','${item}',this.checked)"><label for="pill_${who}_${i}">${item}</label></div>`;
+      html += pillarRowHtml('pill_'+who+'_'+i, item, pillarOn(pst,item),
+        "togglePillar('"+who+"','"+item.key+"',this.checked)");
     });
     html += '</div>';
   }
@@ -4155,10 +4209,13 @@ async function pillarState(who){
   const r = await sbGet('daily_pillar_state','?user_name=eq.'+encodeURIComponent(who)+'&pillar_date=eq.'+todayStr()+'&select=state');
   return (Array.isArray(r) && r[0] && r[0].state && typeof r[0].state==='object') ? r[0].state : {};
 }
-async function togglePillar(who, item, done){
+/* A TICK WRITES THE KEY, never the label. The old label text already in the
+   row is left exactly as it is: it is that day's own report and deleting it
+   would be this file erasing history to make its own count tidy. */
+async function togglePillar(who, key, done){
   const today = todayStr();
   const state = await pillarState(who);
-  state[item] = !!done;
+  state[key] = !!done;
   const ok = await sbUpsert('daily_pillar_state',
     { user_name: who, pillar_date: today, state, updated_at: new Date().toISOString() },
     'user_name,pillar_date');

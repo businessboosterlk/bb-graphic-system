@@ -887,8 +887,12 @@ tr:hover td{background:var(--surface-2)}
     <div class="content">
       <!-- ═══ DASHBOARD ═══ -->
       <section id="section-dashboard" class="active">
+        <!-- HEAD WEEK GOALS, 30 Nov 2026. Four anchors, filled by renderWeekGoals(). The nudge
+             strip sits above everything so a missing Monday is the first thing on the screen. -->
+        <div id="dashWeekNudge"></div>
         <div id="dashHeadPillars"></div>
         <div class="stat-grid" id="dashStats"></div>
+        <div id="dashWeekGoals"></div>
         <div class="sec-header"><h2>Pipeline Overview</h2></div>
         <div class="pipeline-strip" id="dashPipeline"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px" class="dash-panels">
@@ -907,6 +911,8 @@ tr:hover td{background:var(--surface-2)}
             <div id="dashOverdue"></div>
           </div>
         </div>
+        <div id="dashWeekReflect"></div>
+        <div id="dashWeekTable"></div>
       </section>
 
       <!-- ═══ PIPELINE ═══ -->
@@ -2152,6 +2158,13 @@ function renderDashboard(){
     <div class="stat-card green"><div class="stat-label">Completed (Month)</div><div class="stat-value">${completedMonth.length}</div></div>
     <div class="stat-card red"><div class="stat-label">Overdue</div><div class="stat-value">${overdue.length}</div></div>
   `;
+
+  /* THE SAME ARRAYS, NEVER A SECOND COUNT. Every number a goal bar measures itself against is
+     taken from the array the card above it was drawn from, on the same pass, so the bar and the
+     card can never disagree. pending_review is the Pending Review card, overdue is the Overdue
+     card, both already narrowed by scopedProjects and DASH_COUNT_FROM. */
+  HWG_COUNTS = { pending_review: pendingReview.length, overdue: overdue.length };
+  renderWeekGoals();
 
   // Pipeline strip
   const stageCounts = {};
@@ -8038,6 +8051,750 @@ async function renderRecap(){
     })();
   }
 })();
+
+/* ══════════════════════════════════════════════════════════════════════════════════════
+   HEAD WEEK GOALS: three measured goals every Monday, three positives and three negatives
+   at the end of the week, on the dashboard this person already opens.
+   Asked for by Thulaib on 30 November 2026. Approved as bb_pending 2364 to 2368.
+   SMM seats, the development head and the approval line added the same day.
+
+   DO NOT EDIT THIS BLOCK BY HAND. It is assembled:
+     cd ~/bb-systems/head-week-goals && node build/assemble.mjs graphic
+   The six HTML builders are BB Crew output (mould hwg-js-part, $0.0261 for all six) and are
+   judged by checks/parts-test.mjs. The wiring and the app seam are Claude's.
+   Table: head_week_goals, one row per person per week, keyed on the Monday.
+   ══════════════════════════════════════════════════════════════════════════════════════ */
+/* ── P1-css.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function hwgNum(n){ return (typeof n==='number' && isFinite(n)) ? String(Math.round(n)) : ''; }
+
+function hwgCss() {
+  return `.hwg-panel{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:20px}
+.hwg-panel.hwg-owed{border-color:var(--red);border-left:3px solid var(--red)}
+.hwg-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.hwg-h-t{font-size:1rem;font-weight:800;color:var(--text-1)}
+.hwg-h-s{font-size:0.72rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-3)}
+.hwg-h-s.hwg-due{color:var(--red)}
+.hwg-note{font-size:0.84rem;color:var(--text-2);margin:8px 0 16px;line-height:1.5}
+.hwg-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.hwg-no{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:0.78rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.hwg-no.hwg-hit{background:var(--green)}
+.hwg-no.hwg-miss{background:var(--red)}
+.hwg-body{flex:1;min-width:0}
+.hwg-in{width:100%;box-sizing:border-box;font-size:16px;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-1)}
+.hwg-in:focus{outline:none;border-color:var(--accent)}
+.hwg-nums{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;font-size:0.8rem;color:var(--text-3)}
+.hwg-src{font-size:0.74rem;color:var(--text-3);margin-top:6px;line-height:1.4}
+.hwg-num{width:84px;box-sizing:border-box;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-1);text-align:center}
+.hwg-bar{height:6px;border-radius:999px;background:var(--border);overflow:hidden;margin-top:8px}
+.hwg-fill{height:100%;border-radius:999px;background:var(--accent);transition:width 0.3s ease}
+.hwg-fill.hwg-hit{background:var(--green)}
+.hwg-goal-t{font-size:0.9rem;font-weight:700;color:var(--text-1);line-height:1.45}
+.hwg-goal-w{font-size:0.78rem;color:var(--text-3);margin-top:2px;line-height:1.45}
+.hwg-goal-n{font-size:0.84rem;font-weight:800;color:var(--text-2);white-space:nowrap}
+.hwg-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:4px}
+.hwg-col-h{font-size:0.7rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+.hwg-btn{width:100%;min-height:44px;touch-action:manipulation;margin-top:16px;border:none;border-radius:10px;background:var(--accent);color:var(--bg);font-size:0.9rem;font-weight:800;cursor:pointer}
+.hwg-btn:disabled{opacity:0.55;cursor:not-allowed}
+.hwg-foot{font-size:0.76rem;color:var(--text-3);margin-top:10px;text-align:center;line-height:1.45}
+.hwg-strip{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:20px;border-radius:12px;border:1px solid var(--red);background:var(--card);border-left-width:3px}
+.hwg-strip-t{font-size:0.88rem;font-weight:800;color:var(--text-1)}
+.hwg-strip-s{font-size:0.78rem;color:var(--text-2);margin-top:2px;line-height:1.45}
+.hwg-tbl{width:100%;border-collapse:collapse;font-size:0.84rem}
+.hwg-tbl th{text-align:left;font-size:0.68rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-3);padding:10px 12px;border-bottom:1px solid var(--border)}
+.hwg-tbl td{padding:12px;border-bottom:1px solid var(--border);color:var(--text-2)}
+.hwg-yes{color:var(--green);font-weight:800}
+.hwg-nope{color:var(--red);font-weight:800}
+.hwg-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media (max-width:900px){.hwg-grid{grid-template-columns:1fr;gap:16px}.hwg-panel{padding:14px}.hwg-num{width:100%}.hwg-nums{flex-direction:column;align-items:stretch}}`;
+}
+
+/* ── P2-monday.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgGoalsFormHtml(opts) {
+  var o = (opts && typeof opts === 'object' && !Array.isArray(opts)) ? opts : {};
+  var dateLabel = typeof o.dateLabel === 'string' ? o.dateLabel : '';
+  var counts = (o.counts && typeof o.counts === 'object' && !Array.isArray(o.counts)) ? o.counts : {};
+  var saving = Boolean(o.saving);
+
+  var statusText = 'DUE TODAY';
+  if (dateLabel) {
+    statusText = 'DUE TODAY, ' + dateLabel.toUpperCase();
+  }
+
+  var pendingReview = (typeof counts.pending_review === 'number' && isFinite(counts.pending_review)) ? hwgNum(counts.pending_review) : '';
+  var overdue = (typeof counts.overdue === 'number' && isFinite(counts.overdue)) ? hwgNum(counts.overdue) : '';
+
+  /* SAY WHAT THE NUMBER IS. Rows 1 and 2 open with a figure already in From, taken from the two
+     cards above this panel. Without a name beside it a head reads "From 7 to ?" on a goal line
+     that is still blank and has no way of knowing what 7 counts. */
+  var rows = [
+    { i: 1, startValue: pendingReview, dataMetric: 'pending_review', metricName: 'Pending Review' },
+    { i: 2, startValue: overdue, dataMetric: 'overdue', metricName: 'Overdue' },
+    { i: 3, startValue: '', dataMetric: '', metricName: '' }
+  ];
+
+  var rowsHtml = '';
+  for (var r = 0; r < rows.length; r++) {
+    var row = rows[r];
+    var startValAttr = row.startValue ? ' value="' + hwgEsc(row.startValue) + '"' : '';
+    rowsHtml +=
+      '<div class="hwg-row">' +
+        '<div class="hwg-no">' + row.i + '</div>' +
+        '<div class="hwg-body">' +
+          '<input class="hwg-in" id="hwgGoalText' + row.i + '" type="text" maxlength="120" placeholder="What are you changing this week?">' +
+          '<div class="hwg-nums">' +
+            '<span>From</span>' +
+            '<input class="hwg-num" id="hwgGoalStart' + row.i + '" type="number" inputmode="numeric"' + startValAttr + ' data-metric="' + hwgEsc(row.dataMetric) + '">' +
+            '<span>to</span>' +
+            '<input class="hwg-num" id="hwgGoalTarget' + row.i + '" type="number" inputmode="numeric" placeholder="?">' +
+          '</div>' +
+          (row.metricName && row.startValue
+            ? '<div class="hwg-src">From is your ' + hwgEsc(row.metricName) + ' count today.</div>'
+            : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  var btnDisabled = saving ? ' disabled' : '';
+  var btnText = saving ? 'Saving' : 'Save my three goals';
+
+  return '' +
+    '<div class="hwg-panel hwg-owed">' +
+      '<div class="hwg-h">' +
+        '<span class="hwg-h-t">Your three goals for this week</span>' +
+        '<span class="hwg-h-s hwg-due">' + hwgEsc(statusText) + '</span>' +
+      '</div>' +
+      '<p class="hwg-note">Write three. All three have to land by Friday. Two out of three is a miss.</p>' +
+      rowsHtml +
+      '<button class="hwg-btn" id="hwgSaveGoalsBtn" type="button" onclick="hwgSaveGoals()"' + btnDisabled + '>' + hwgEsc(btnText) + '</button>' +
+      '<div class="hwg-foot">You can change them until tonight. After that Shiara sees them.</div>' +
+    '</div>';
+}
+
+/* ── P3-progress.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgProgressHtml(goals, counts, opts) {
+  if (!Array.isArray(goals) || goals.length === 0) {
+    return '<div class="hwg-panel"><p class="hwg-note">No goals are in for this week yet.</p></div>';
+  }
+
+  const safeCounts = counts && typeof counts === 'object' ? counts : {};
+  const safeOpts = opts && typeof opts === 'object' ? opts : {};
+
+  const daysLeft = typeof safeOpts.daysLeft === 'number' && isFinite(safeOpts.daysLeft)
+    ? safeOpts.daysLeft
+    : null;
+  const isFriday = safeOpts.isFriday === true;
+
+  const goalsArr = goals.slice(0, 3);
+
+  let landedCount = 0;
+
+  const rows = goalsArr.map(function (goal, idx) {
+    if (!goal || typeof goal !== 'object') {
+      return '';
+    }
+
+    const text = goal.text;
+    const why = goal.why;
+    const start = goal.start;
+    const target = goal.target;
+    const metric = goal.metric;
+    const done = goal.done === true;
+
+    const hasLiveCount =
+      typeof metric === 'string' &&
+      metric.length > 0 &&
+      typeof safeCounts[metric] === 'number' &&
+      isFinite(safeCounts[metric]);
+
+    const current = hasLiveCount ? safeCounts[metric] : null;
+
+    let progress;
+    if (
+      current !== null &&
+      typeof start === 'number' &&
+      isFinite(start) &&
+      typeof target === 'number' &&
+      isFinite(target) &&
+      target !== start
+    ) {
+      progress = (current - start) / (target - start);
+      progress = Math.max(0, Math.min(1, progress));
+    } else {
+      progress = done ? 1 : 0;
+    }
+
+    const landed = progress >= 1 || (!hasLiveCount && done);
+    if (landed) {
+      landedCount++;
+    }
+
+    const missed = isFriday && !landed;
+
+    const noClass = 'hwg-no' + (landed ? ' hwg-hit' : '') + (missed ? ' hwg-miss' : '');
+    const fillClass = 'hwg-fill' + (landed ? ' hwg-hit' : '');
+    const widthPercent = Math.round(progress * 100);
+
+    let goalW = '';
+    if (typeof why === 'string' && why.length > 0) {
+      goalW += '<div class="hwg-goal-w">' + hwgEsc(why) + '</div>';
+    }
+    if (missed && hasLiveCount && current !== null) {
+      const distance = Math.abs(Math.round(current - target));
+      goalW += '<div class="hwg-goal-w">Missed by ' + hwgNum(distance) + '</div>';
+    }
+
+    const numberDisplay = hasLiveCount
+      ? hwgNum(current) + ' of ' + hwgNum(target)
+      : 'Your own tick';
+
+    return (
+      '<div class="hwg-row">' +
+      '<div class="' + noClass + '">' + (idx + 1) + '</div>' +
+      '<div class="hwg-body">' +
+      '<div class="hwg-goal-t">' + hwgEsc(text) + '</div>' +
+      goalW +
+      '<div class="hwg-bar"><div class="' + fillClass + '" style="width:' + widthPercent + '%"></div></div>' +
+      '</div>' +
+      '<div class="hwg-goal-n">' + numberDisplay + '</div>' +
+      '</div>'
+    );
+  }).join('');
+
+  let subText;
+  if (isFriday || daysLeft === null) {
+    subText = landedCount + ' OF ' + goalsArr.length + ' LANDED';
+  } else {
+    const dayWord = daysLeft === 1 ? 'DAY' : 'DAYS';
+    subText = daysLeft + ' ' + dayWord + ' LEFT, ' + landedCount + ' OF ' + goalsArr.length + ' LANDED';
+  }
+
+  return (
+    '<div class="hwg-panel">' +
+    '<div class="hwg-h">' +
+    '<span class="hwg-h-t">Your three goals this week</span>' +
+    '<span class="hwg-h-s">' + subText + '</span>' +
+    '</div>' +
+    rows +
+    '</div>'
+  );
+}
+
+/* ── P4-reflect.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgReflectHtml(opts){
+  var o = opts || {};
+  var positives = Array.isArray(o.positives) ? o.positives : [];
+  var negatives = Array.isArray(o.negatives) ? o.negatives : [];
+  var saving = !!o.saving;
+  var saved = !!o.saved;
+
+  var panelClass = saved ? 'hwg-panel' : 'hwg-panel hwg-owed';
+  var statusHtml = saved
+    ? '<span class="hwg-h-s">SAVED</span>'
+    : '<span class="hwg-h-s hwg-due">DUE TODAY, BEFORE YOU SIGN OFF</span>';
+
+  function rowHtml(prefix, index, firstPlaceholder, otherPlaceholder, values){
+    var val = values[index] != null ? String(values[index]) : '';
+    var escapedVal = hwgEsc(val);
+    var placeholder = index === 0 ? firstPlaceholder : otherPlaceholder;
+    var id = prefix + (index + 1);
+    return '<div class="hwg-row">' +
+      '<div class="hwg-no">' + (index + 1) + '</div>' +
+      '<div class="hwg-body">' +
+        '<input class="hwg-in" id="' + hwgEsc(id) + '" type="text" maxlength="160" placeholder="' + hwgEsc(placeholder) + '" value="' + escapedVal + '">' +
+      '</div>' +
+    '</div>';
+  }
+
+  var posRows = '';
+  for(var i = 0; i < 3; i++){
+    posRows += rowHtml('hwgPos', i, 'What went well?', 'What else went well?', positives);
+  }
+
+  var negRows = '';
+  for(var j = 0; j < 3; j++){
+    negRows += rowHtml('hwgNeg', j, 'What went wrong?', 'What else went wrong?', negatives);
+  }
+
+  var buttonHtml = '<button class="hwg-btn" id="hwgSaveWeekBtn" type="button" onclick="hwgSaveWeek()"';
+  if(saving){
+    buttonHtml += ' disabled';
+  }
+  buttonHtml += '>' + (saving ? 'Saving' : 'Save my week') + '</button>';
+
+  return '<div class="' + panelClass + '">' +
+    '<div class="hwg-h">' +
+      '<span class="hwg-h-t">Your week, in your own words</span>' +
+      statusHtml +
+    '</div>' +
+    '<p class="hwg-note">Three things that went well and three that did not. Write them the way you would say them.</p>' +
+    '<div class="hwg-grid">' +
+      '<div>' +
+        '<div class="hwg-col-h">THREE POSITIVES</div>' +
+        posRows +
+      '</div>' +
+      '<div>' +
+        '<div class="hwg-col-h">THREE NEGATIVES</div>' +
+        negRows +
+      '</div>' +
+    '</div>' +
+    '<div class="hwg-foot">This goes to your own weekly plan and to Shiara. It is not shown to your team.</div>' +
+    buttonHtml +
+    '<div class="hwg-foot">Next Monday\'s goals open once this is in.</div>' +
+  '</div>';
+}
+
+/* ── P5-nudge.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgNudgeHtml(opts) {
+  if (!opts || opts.goalsIn === true) return '';
+  var day = (opts.dayName == null) ? '' : String(opts.dayName);
+  if (!day || day.toLowerCase() === 'monday') return '';
+  var seen = (opts.seenBy == null) ? '' : String(opts.seenBy);
+  var dayEsc = hwgEsc(day);
+  var seenEsc = hwgEsc(seen);
+  var secondSentence = seenEsc
+    ? 'It is ' + dayEsc + '. ' + seenEsc + ' can see this panel is empty.'
+    : 'Your goals panel is still empty.';
+  return '<div class="hwg-strip"><div class="hwg-body"><div class="hwg-strip-t">Your three goals for this week are not in yet</div><div class="hwg-strip-s">' + secondSentence + '</div></div></div>';
+}
+
+/* ── P6-table.js (BB Crew, mould hwg-js-part) ──────────────────── */
+
+function hwgTableHtml(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return (
+      '<div class="hwg-panel">' +
+      '<p class="hwg-note">No heads are set up for weekly goals yet.</p>' +
+      '</div>'
+    );
+  }
+
+  var thead =
+    '<thead><tr>' +
+    '<th>HEAD</th>' +
+    "<th>THREE GOALS</th>" +
+    "<th>LAST WEEK'S WORDS</th>" +
+    '<th>GOALS LANDED</th>' +
+    '</tr></thead>';
+
+  var tbody = '<tbody>';
+
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (row == null || typeof row !== 'object') {
+      continue;
+    }
+
+    var person = hwgEsc(row.person);
+    var area = hwgEsc(row.area);
+    var goalsIn = row.goalsIn === true;
+    var goalsInAt = hwgEsc(row.goalsInAt);
+    var wordsIn = row.wordsIn === true;
+    var landed = row.landed;
+    var total = row.total;
+
+    // Cell 1: person, area
+    var cell1 = area ? person + ', ' + area : person;
+
+    // Cell 2: goals in status
+    var cell2;
+    if (goalsIn) {
+      cell2 =
+        '<span class="hwg-yes">' +
+        (goalsInAt ? 'In, ' + goalsInAt : 'In') +
+        '</span>';
+    } else {
+      cell2 = '<span class="hwg-nope">Not in</span>';
+    }
+
+    // Cell 3: words in status
+    var cell3 = wordsIn
+      ? '<span class="hwg-yes">In</span>'
+      : '<span class="hwg-nope">Not in</span>';
+
+    // Cell 4: goals landed
+    var cell4;
+    var cell4Class = '';
+    if (!goalsIn) {
+      cell4 = 'No goals set';
+    } else {
+      var landedNum = hwgNum(landed);
+      var totalNum = hwgNum(total);
+      if (landedNum === '' || totalNum === '') {
+        cell4 = 'Not counted yet';
+      } else {
+        cell4 = landedNum + ' of ' + totalNum;
+        var landedVal = Number(landed);
+        var totalVal = Number(total);
+        if (totalVal > 0) {
+          if (landedVal === totalVal) {
+            cell4Class = 'hwg-yes';
+          } else if (landedVal === 0) {
+            cell4Class = 'hwg-nope';
+          }
+        }
+      }
+    }
+
+    var cell4Attr = cell4Class ? ' class="' + cell4Class + '"' : '';
+
+    tbody +=
+      '<tr>' +
+      '<td>' + cell1 + '</td>' +
+      '<td>' + cell2 + '</td>' +
+      '<td>' + cell3 + '</td>' +
+      '<td' + cell4Attr + '>' + cell4 + '</td>' +
+      '</tr>';
+  }
+
+  tbody += '</tbody>';
+
+  return (
+    '<div class="hwg-panel">' +
+    '<div class="hwg-h"><span class="hwg-h-t">The heads this week</span></div>' +
+    '<div class="hwg-wrap"><table class="hwg-tbl">' +
+    thead +
+    tbody +
+    '</table></div>' +
+    '</div>'
+  );
+}
+
+/* ══ HEAD WEEK GOALS: the wiring ═══════════════════════════════════════════
+   Written by Claude, not by the crew. The crew wrote the six pure functions that turn state into
+   HTML (hwgCss, hwgGoalsFormHtml, hwgProgressHtml, hwgReflectHtml, hwgNudgeHtml, hwgTableHtml).
+   This file is everything that touches the database, the clock and the app, which is the part a
+   cheap model should not be guessing at.
+
+   Built 30 November 2026 on Thulaib's yes, bb_pending 2364 to 2368.
+   Table: head_week_goals, one row per person per week, keyed on the Monday.
+   Nudge, never block (bb_pending 2364). The dashboard always opens.
+
+   THE FOUR LINES THAT CHANGE PER APP are at the bottom of this file, under THE APP SEAM. The
+   Graphic System reads through its own sbGet and sbUpsert helpers. The Video System has a real
+   Supabase client called sb and no such helpers, so the seam is four named functions rather than
+   a query string, and neither app's data layer leaks into the rest of this file. */
+
+/* THE WEEK KEY. Monday, local time, as YYYY-MM-DD. Every read and every write goes through this
+   one function, so two devices in the same week can never land on two different rows. The video
+   system's wpGetMonday() does the same job for its Weekly Plan page and this matches it. */
+function hwgMonday(d){
+  const t = (d instanceof Date && !isNaN(d)) ? new Date(d) : new Date();
+  t.setHours(12,0,0,0);                       /* midday, so a daylight shift cannot roll the date */
+  const dow = t.getDay() === 0 ? 7 : t.getDay();   /* Sunday is 7, not 0 */
+  t.setDate(t.getDate() - (dow - 1));
+  return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+}
+const HWG_DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function hwgDayName(d){ const t = (d instanceof Date && !isNaN(d)) ? d : new Date(); return HWG_DAYS[t.getDay()]; }
+const HWG_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+/* THE DATE ON THE PANEL, WRITTEN HERE AND NOT BY THE APP. The two apps' own fmtDate helpers
+   disagree: one gives "30 Nov 2026" and the other gives "Today", which would have put
+   "DUE TODAY, MONDAY TODAY" across the top of the Video System's panel. */
+function hwgDateLabel(d){
+  const t = (d instanceof Date && !isNaN(d)) ? d : new Date();
+  return HWG_DAYS[t.getDay()] + ' ' + t.getDate() + ' ' + HWG_MONTHS[t.getMonth()];
+}
+/* Friday is the end of the week. Monday 4, Tuesday 3, Wednesday 2, Thursday 1, Friday 0.
+   The weekend reads as Friday, because a week nobody closed is not a week with days left in it. */
+function hwgDaysLeft(d){
+  const t = (d instanceof Date && !isNaN(d)) ? d : new Date();
+  const dow = t.getDay() === 0 ? 7 : t.getDay();
+  return Math.max(0, 5 - dow);
+}
+function hwgIsFriday(d){
+  const t = (d instanceof Date && !isNaN(d)) ? d : new Date();
+  return t.getDay() >= 5 || t.getDay() === 0;   /* Friday, Saturday and Sunday all show the Friday panel */
+}
+
+/* WHO SEES IT. The app's own role value, never the job title and never a name typed in here.
+   hwgIsWeekHead lives at the app seam: it is isGraphicHead() in one app and isVideoHead() in the
+   other, which is the same gate that already guards each app's pillar card. */
+/* WHO SEES THE TABLE is at the app seam too. The two apps do not share a role vocabulary:
+   in the Graphic System `head` is exactly Thulaib and Shiara, while in the Video System `admin`
+   covers five more people. A role that means two different sets of people cannot be read by one
+   line of shared code. */
+
+/* THE LIVE COUNTS. Set by renderDashboard from the very same arrays the stat cards are drawn
+   from, never counted a second time here. A goal bar that disagrees with the card above it is
+   the exact fault NUMBERS.md was written to stop. */
+let HWG_COUNTS = {};
+let HWG_ROW = null;        /* this person's row for this week, or null */
+let HWG_TABLE_ROWS = null; /* every head's row for this week, for the table */
+let HWG_BUSY = false;      /* one save in flight at a time, so a double tap never writes twice */
+/* TRUE WHILE SOMEBODY IS TYPING IN THE PANEL. The dashboard re-renders for its own reasons: a
+   refresh, a pillar tick, coming back to the page. Every one of those used to wipe three
+   half written sentences, which is click path pattern 1, a later call silently undoing an
+   earlier one. Found pressing the buttons, not reading the code. */
+let HWG_DIRTY = false;
+
+/* THE APP'S OWN WAY OF SAYING SOMETHING. Both apps carry toast(); the browser's own alert box
+   carries the site address, ignores the theme and freezes the page (bb-app-foundations). */
+function hwgSay(msg){
+  try{ hwgToast(msg); return; }catch(e){}
+  alert(msg);
+}
+
+async function hwgLoad(){
+  if(!hwgIsWeekHead()) { HWG_ROW = null; return null; }
+  HWG_ROW = await hwgReadMine(hwgWho(), hwgMonday());
+  return HWG_ROW;
+}
+async function hwgLoadTable(){
+  const wk = hwgMonday();
+  /* Read every active head from the team table, then this week's rows, then join them here.
+     A head with no row at all has to appear in the table as "Not in", which a join on the goals
+     table alone would silently drop. That is the whole point of the table. */
+  const heads = await hwgReadHeads();
+  const rows  = await hwgReadWeek(wk);
+  const prev  = await hwgReadWeek(hwgPrevMonday());
+  const byName = {}; (Array.isArray(rows)?rows:[]).forEach(r => { byName[r.person] = r; });
+  const prevBy = {}; (Array.isArray(prev)?prev:[]).forEach(r => { prevBy[r.person] = r; });
+  HWG_TABLE_ROWS = (Array.isArray(heads)?heads:[]).map(h => {
+    const r = byName[h.name], p = prevBy[h.name];
+    const goals = (r && Array.isArray(r.goals)) ? r.goals : [];
+    return {
+      person: h.name,
+      /* head_of is null on HITHESH, the third SMM, so the area falls back to the role.
+         A person whose area reads blank looks like a roster fault on a table Thulaib reads. */
+      area: h.head_of || (h.role === 'Social Media Manager' ? 'smm' : ''),
+      goalsIn: !!(r && r.goals_saved_at && goals.length),
+      goalsInAt: (r && r.goals_saved_at) ? hwgWhen(r.goals_saved_at) : '',
+      wordsIn: !!(p && p.week_saved_at),
+      landed: (r && Array.isArray(r.goals)) ? hwgLandedCount(goals) : null,
+      total: goals.length || null
+    };
+  });
+  return HWG_TABLE_ROWS;
+}
+function hwgPrevMonday(){ const d = new Date(); d.setDate(d.getDate() - 7); return hwgMonday(d); }
+function hwgWhen(iso){
+  try{ const d = new Date(iso);
+    return HWG_DAYS[d.getDay()] + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }catch(e){ return ''; }
+}
+/* The same arithmetic the crew's P3 uses, kept here too because the table is drawn from the
+   database rather than from P3's output. checks/parts-test.mjs holds the two to one answer. */
+function hwgLandedCount(goals){
+  if(!Array.isArray(goals)) return 0;
+  return goals.filter(g => {
+    if(!g) return false;
+    const cur = (g.metric && typeof HWG_COUNTS[g.metric] === 'number') ? HWG_COUNTS[g.metric] : null;
+    if(cur === null) return g.done === true;
+    const s = Number(g.start), t = Number(g.target);
+    if(!isFinite(s) || !isFinite(t) || s === t) return g.done === true;
+    return ((cur - s) / (t - s)) >= 1;
+  }).length;
+}
+
+/* ── THE WRITES ─────────────────────────────────────────────────────────── */
+async function hwgSaveGoals(){
+  if(HWG_BUSY) return;
+  const goals = [];
+  for(let i = 1; i <= 3; i++){
+    const tEl = document.getElementById('hwgGoalText'+i);
+    const sEl = document.getElementById('hwgGoalStart'+i);
+    const gEl = document.getElementById('hwgGoalTarget'+i);
+    const text = tEl ? String(tEl.value || '').trim() : '';
+    if(!text) continue;
+    const s = sEl ? Number(sEl.value) : NaN, t = gEl ? Number(gEl.value) : NaN;
+    /* A metric is only named when this app really holds that count. An app with no counts would
+       otherwise save a goal that claims to measure itself and never can. */
+    const m = (sEl && sEl.getAttribute('data-metric')) || null;
+    goals.push({ text: text.slice(0,120), why: '',
+      start: isFinite(s) ? s : null, target: isFinite(t) ? t : null,
+      metric: (m && typeof HWG_COUNTS[m] === 'number') ? m : null, done: false });
+  }
+  if(goals.length < 3){
+    hwgSay('Write all three. Three goals is the rule and two is a miss before the week has started.');
+    return;
+  }
+  const missing = goals.filter(g => g.target === null).length;
+  if(missing){
+    hwgSay('Every goal needs a number to hit. A goal without one cannot be judged on Friday.');
+    return;
+  }
+  HWG_BUSY = true; HWG_DIRTY = false; renderWeekGoals(true);
+  const ok = await hwgWrite({
+    person: hwgWho(), week_start: hwgMonday(), goals: goals,
+    goals_saved_at: new Date().toISOString()
+  });
+  HWG_BUSY = false;
+  if(!ok){ hwgSay('That did not save. Check the connection and press Save again.'); HWG_DIRTY = true; renderWeekGoals(true); return; }
+  await hwgLoad(); renderWeekGoals(true);
+}
+
+async function hwgSaveWeek(){
+  if(HWG_BUSY) return;
+  const grab = pre => {
+    const out = [];
+    for(let i = 1; i <= 3; i++){
+      const el = document.getElementById(pre+i);
+      const v = el ? String(el.value || '').trim() : '';
+      if(v) out.push(v.slice(0,160));
+    }
+    return out;
+  };
+  const pos = grab('hwgPos'), neg = grab('hwgNeg');
+  if(pos.length < 3 || neg.length < 3){
+    hwgSay('Three of each. The three that did not go well are the half with the information in them.');
+    return;
+  }
+  HWG_BUSY = true; HWG_DIRTY = false; renderWeekGoals(true);
+  const ok = await hwgWrite({
+    person: hwgWho(), week_start: hwgMonday(),
+    positives: pos, negatives: neg, week_saved_at: new Date().toISOString()
+  });
+  HWG_BUSY = false;
+  if(!ok){ hwgSay('That did not save. Check the connection and press Save again.'); HWG_DIRTY = true; renderWeekGoals(true); return; }
+  await hwgLoad(); renderWeekGoals(true);
+}
+
+/* ── THE APPROVAL ───────────────────────────────────────────────────────── */
+/* 30 November 2026: each person's three goals are approved by Thulaib and Shiara. The two
+   columns are only READ here. No write above names them, so a save can never set or clear an
+   approval. The buttons that set them are a later step. */
+function hwgApprovalText(row){
+  const t = !!(row && row.thulaib_ok), s = !!(row && row.shiara_ok);
+  if(t && s) return 'Approved by Thulaib and Shiara';
+  if(t) return 'Waiting on Shiara';
+  if(s) return 'Waiting on Thulaib';
+  return 'Waiting on Thulaib and Shiara';
+}
+function hwgWithApproval(html, row){
+  const done = !!(row && row.thulaib_ok && row.shiara_ok);
+  const line = '<p class="hwg-note hwg-approval' + (done ? ' hwg-yes' : '') + '">' + hwgApprovalText(row) + '</p>';
+  return String(html).replace(/<\/div>\s*$/, line + '</div>');
+}
+
+/* ── THE RENDER ─────────────────────────────────────────────────────────── */
+function hwgEnsureStyle(){
+  if(document.getElementById('hwgStyle')) return;
+  const s = document.createElement('style');
+  s.id = 'hwgStyle';
+  /* HWG_THEME comes from the app seam: it points the panel's colour names at this app's own. */
+  s.textContent = (typeof HWG_THEME === 'string' ? HWG_THEME : '') + hwgCss();
+  document.head.appendChild(s);
+}
+/* One listener for the whole page, never an oninput on each of the twelve fields, so a field
+   added later is watched for free. Capturing, because the inputs are replaced on every render. */
+const HWG_DRAFT = {};
+function hwgWatchTyping(){
+  if(hwgWatchTyping._on) return;
+  hwgWatchTyping._on = true;
+  document.addEventListener('input', function(e){
+    const t = e.target;
+    if(t && t.id && String(t.id).indexOf('hwg') === 0){ HWG_DIRTY = true; HWG_DRAFT[t.id] = t.value; }
+  }, true);
+}
+/* PUT THE WORDS BACK. Only ever fills a field that is empty, so it can never overwrite what is
+   on the screen with something older. */
+function hwgRestoreDraft(){
+  for(const id in HWG_DRAFT){
+    const n = document.getElementById(id);
+    if(n && !n.value && HWG_DRAFT[id]) n.value = HWG_DRAFT[id];
+  }
+}
+function hwgFormIsStanding(){ return !!document.getElementById('hwgGoalText1') || !!document.getElementById('hwgPos1'); }
+
+let _hwgKey = '';   /* whose week is loaded: person and Monday */
+async function renderWeekGoals(force){
+  hwgEnsureStyle(); hwgWatchTyping();
+  const nudgeEl = document.getElementById('dashWeekNudge');
+  const goalEl  = document.getElementById('dashWeekGoals');
+  const reflEl  = document.getElementById('dashWeekReflect');
+  const tblEl   = document.getElementById('dashWeekTable');
+  if(!goalEl) return;
+
+  if(!hwgIsWeekHead()){
+    if(nudgeEl) nudgeEl.innerHTML = '';
+    goalEl.innerHTML = ''; if(reflEl) reflEl.innerHTML = '';
+    if(tblEl) tblEl.innerHTML = hwgSeesTable() ? (HWG_TABLE_ROWS ? hwgTableHtml(HWG_TABLE_ROWS) : '') : '';
+    if(tblEl && hwgSeesTable() && !HWG_TABLE_ROWS){ await hwgLoadTable(); tblEl.innerHTML = hwgTableHtml(HWG_TABLE_ROWS); }
+    return;
+  }
+
+  /* KEYED ON THE PERSON AND THE WEEK. A flag that only said "loaded" showed the first person's
+     row to the next person who signed in without a reload and kept last week's after Monday. */
+  const key = hwgWho() + '|' + hwgMonday();
+  if(_hwgKey !== key){
+    if(_hwgKey){ HWG_DIRTY = false; for(const id in HWG_DRAFT) delete HWG_DRAFT[id]; }
+    _hwgKey = key; HWG_ROW = null;
+    await hwgLoad();
+  }
+
+  const now = new Date();
+  const goals = (HWG_ROW && Array.isArray(HWG_ROW.goals)) ? HWG_ROW.goals : [];
+  const goalsIn = !!(HWG_ROW && HWG_ROW.goals_saved_at && goals.length);
+  const friday = hwgIsFriday(now);
+
+  if(nudgeEl) nudgeEl.innerHTML = hwgNudgeHtml({
+    dayName: hwgDayName(now), goalsIn: goalsIn, seenBy: 'Shiara and Thulaib' });
+
+  /* HALF TYPED WORDS SURVIVE A RE-RENDER, and there are two different ways they can be lost.
+     Caught in the click path on 30 Nov 2026: typing a goal, then letting the dashboard refresh,
+     left the Video System with no panel at all and the words gone.
+
+     The Graphic System's anchors are static markup, so only this function ever writes the panel:
+     when somebody is typing, the safe thing is to leave it completely alone, which also keeps
+     their cursor where they put it.
+
+     The Video System rebuilds the whole of #pageContent, the anchors included, so by the time we
+     get here the fields they were typing into have already been thrown away. Skipping the redraw
+     there would leave an empty space where the panel was. So the form is drawn again and the
+     words are put back from the draft. */
+  if(HWG_DIRTY && !force && hwgFormIsStanding()){ if(tblEl) tblEl.innerHTML = ''; return; }
+
+  goalEl.innerHTML = goalsIn
+    ? hwgWithApproval(hwgProgressHtml(goals, HWG_COUNTS, { daysLeft: hwgDaysLeft(now), isFriday: friday }), HWG_ROW)
+    : hwgGoalsFormHtml({ dateLabel: hwgDateLabel(now), counts: HWG_COUNTS, saving: HWG_BUSY });
+
+  /* The reflection panel appears on Friday and stays until it is filled, which is what he asked
+     for: it is at the bottom of the same screen, never a second page. */
+  if(reflEl){
+    reflEl.innerHTML = friday ? hwgReflectHtml({
+      positives: (HWG_ROW && HWG_ROW.positives) || [],
+      negatives: (HWG_ROW && HWG_ROW.negatives) || [],
+      saved: !!(HWG_ROW && HWG_ROW.week_saved_at), saving: HWG_BUSY }) : '';
+  }
+  /* After BOTH panels, so a Friday redraw puts back a half written reflection as well as a goal. */
+  if(HWG_DIRTY) hwgRestoreDraft();
+  if(tblEl) tblEl.innerHTML = '';
+}
+
+/* ══ THE APP SEAM ══════════════════════════════════════════════════════════
+   Everything below this line is the only part that differs between the two apps. It is replaced
+   wholesale per app when this block is pasted in. Nothing above reads a table directly. */
+const HWG_AREA = 'graphic';
+const HWG_THEME = '.hwg-panel,.hwg-strip,.hwg-wrap{--card:var(--surface);--text-1:var(--text)}';
+function hwgWho(){ return currentUser ? currentUser.name : ''; }
+function hwgToast(msg){ toast(msg, 'error'); }
+function hwgIsWeekHead(){ return typeof isGraphicHead === 'function' && isGraphicHead(); }
+/* Thulaib and Shiara, the two people the table in frame 6 of the storyboard is for. In this app
+   role `head` is those two and nobody else (USERS, line 1479). The three SMM seats carry `smm`
+   and do not see it: the table is about the heads reporting upward, not sideways. */
+function hwgSeesTable(){ return !!currentUser && currentUser.role === 'head'; }
+async function hwgReadMine(person, week){
+  const r = await sbGet('head_week_goals',
+    '?person=eq.'+encodeURIComponent(person)+'&week_start=eq.'+week+'&select=*&limit=1');
+  return (Array.isArray(r) && r.length) ? r[0] : null;
+}
+async function hwgReadWeek(week){
+  const r = await sbGet('head_week_goals', '?week_start=eq.'+week+'&select=*');
+  return Array.isArray(r) ? r : [];
+}
+async function hwgReadHeads(){
+  const r = await sbGet('team_members', '?active=eq.true&or=(is_head.eq.true,role.eq.Social%20Media%20Manager)&select=name,head_of,role&order=name');
+  return Array.isArray(r) ? r : [];
+}
+async function hwgWrite(row){
+  return await sbUpsert('head_week_goals', row, 'person,week_start');
+}
 </script>
 
 <!-- ============================================================

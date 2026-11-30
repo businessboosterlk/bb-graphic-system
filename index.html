@@ -845,6 +845,10 @@ tr:hover td{background:var(--surface-2)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/><path d="M8 15h3"/></svg>
         Recap
       </div>
+      <div class="nav-item" data-page="gtasks" id="navGtasks" onclick="navigateTo('gtasks')" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Client tasks
+      </div>
       <div class="nav-section">Extra</div>
       <div class="nav-item" data-page="agents" onclick="navigateTo('agents')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -1100,6 +1104,15 @@ tr:hover td{background:var(--surface-2)}
       </section>
 
       <!-- ═══ AGENTS ═══ -->
+      <!-- ═══ CLIENT TASKS (bb_pending 2435, Thulaib 30 Nov 2026) ═══
+           Every open client task with its owner, on a board and a list behind one
+           remembered switch. Drawn by the @@GT_CLIENT_TASKS@@ block at the end of this
+           file. The heads, the graphic head and the SMM seats only: canApprove(). -->
+      <section id="section-gtasks">
+        <div class="sec-header"><h2>Client tasks</h2></div>
+        <div id="gtRoot"></div>
+      </section>
+
       <section id="section-agents">
         <div class="sec-header">
           <h2>Agent Alerts</h2>
@@ -1432,6 +1445,16 @@ tr:hover td{background:var(--surface-2)}
     <div class="modal-body" id="detailBody">
       <!-- filled by JS -->
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalGtTask">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Client task</h2>
+      <button class="modal-close" onclick="closeModal('modalGtTask')">&times;</button>
+    </div>
+    <div class="modal-body" id="gtSheetBody"></div>
   </div>
 </div>
 
@@ -1862,6 +1885,9 @@ function showApp(){
      Set here so both the login path and the session-restore path agree. */
   const tmbNav = document.getElementById('navTeamBrief');
   if(tmbNav) tmbNav.style.display = isGraphicHead() ? '' : 'none';
+  /* Client tasks: the heads, the graphic head and the SMM seats, never a designer. */
+  const gtNav = document.getElementById('navGtasks');
+  if(gtNav) gtNav.style.display = canApprove() ? '' : 'none';
   loadAll();
   loadAgentAlerts();
   renderGuideRow();
@@ -1916,7 +1942,7 @@ function navigateTo(page){
   document.querySelectorAll('.content section').forEach(s=>s.classList.remove('active'));
   target.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===page));
-  document.getElementById('topbarTitle').textContent = {dashboard:'Dashboard',pipeline:'Pipeline',clients:'Clients',mywork:'My Work',myscore:'My score',weeklyplan:'Weekly Plan',pillars:'Daily Pillars',teambrief:'Team morning brief',archived:'Archived',analytics:'Analytics',recap:'Monthly Recap',agents:'Agents'}[page]||page;
+  document.getElementById('topbarTitle').textContent = {dashboard:'Dashboard',pipeline:'Pipeline',clients:'Clients',mywork:'My Work',myscore:'My score',weeklyplan:'Weekly Plan',pillars:'Daily Pillars',teambrief:'Team morning brief',archived:'Archived',analytics:'Analytics',recap:'Monthly Recap',agents:'Agents',gtasks:'Client tasks'}[page]||page;
   closeSidebar();
   // topbar actions per page
   const pa = document.getElementById('pageActions');
@@ -1938,6 +1964,7 @@ function navigateTo(page){
   if(page==='archived') loadArchived();
   if(page==='analytics') renderAnalytics();
   if(page==='agents') renderAgents();
+  if(page==='gtasks') gtPage();
 }
 
 function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); document.getElementById('sidebarOverlay').classList.toggle('show'); }
@@ -2100,6 +2127,7 @@ function renderCurrentPage(){
   if(page==='analytics') renderAnalytics();
   if(page==='recap') renderRecap();
   if(page==='agents') renderAgents();
+  if(page==='gtasks') gtPage();
 }
 
 /* Farhath, 18 Nov 2026: "the filters are being cleared everytime I make a change in
@@ -9115,6 +9143,774 @@ function openBooster(){
   document.body.appendChild(s);
 }
 </script>
+<!-- @@GT_CLIENT_TASKS@@ START ─ the Client Tasks page (bb_pending 2435, 30 Nov 2026).
+     Built by ~/bb-systems/graphic-tasks-page: six pure parts from BB Crew plus one wiring part.
+     Rebuild with build/assemble.mjs, install with build/install.py. Never hand edit this block. -->
+<script>
+/* ── part: P1-css.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function gtCss() {
+  return `.gt-wrap{display:block}.gt-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.gt-switch{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;flex:none}.gt-switch button{min-height:44px;padding:0 18px;font-size:0.85rem;font-weight:700;background:transparent;color:var(--text-2);border:none;cursor:pointer;touch-action:manipulation}.gt-switch button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}.gt-note{font-size:0.84rem;color:var(--text-2);line-height:1.5}.gt-held{color:var(--text-3)}.gt-cols{display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:14px;align-items:start}.gt-col{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;min-width:0}.gt-col.gt-over{border-color:var(--accent)}.gt-col-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.gt-col-t{font-size:0.78rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-3)}.gt-count{font-size:0.78rem;font-weight:800;color:var(--text-1);background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:2px 10px;line-height:1.6}.gt-card{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;cursor:pointer;touch-action:manipulation}.gt-card.gt-late{border-left:3px solid var(--red)}.gt-card:last-child{margin-bottom:0}.gt-title{font-size:0.92rem;font-weight:700;color:var(--text-1);line-height:1.4;word-break:break-word}.gt-title.gt-struck{text-decoration:line-through;color:var(--text-3)}.gt-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:0.78rem;color:var(--text-2)}.gt-owner{border:1px solid var(--border);border-radius:20px;padding:2px 10px;font-size:0.74rem;font-weight:700;color:var(--text-2);white-space:nowrap}.gt-client{font-weight:700;color:var(--accent)}.gt-late-words{color:var(--red);font-weight:700}.gt-prio{text-transform:lowercase;color:var(--text-3)}.gt-stuck-note{margin-top:8px;font-size:0.78rem;color:var(--amber);line-height:1.45}.gt-acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.gt-acts button{min-height:44px;flex:1 1 auto;min-width:0;padding:0 12px;font-size:0.8rem;font-weight:700;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text-1);cursor:pointer;touch-action:manipulation}.gt-tbl{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;border-collapse:collapse}.gt-tbl th{text-align:left;font-size:0.74rem;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-3);padding:12px 14px;border-bottom:1px solid var(--border)}.gt-tbl td{padding:12px 14px;font-size:0.86rem;color:var(--text-1);border-bottom:1px solid var(--border);vertical-align:top}.gt-tbl tr:last-child td{border-bottom:none}.gt-sub{display:none}.gt-empty{padding:28px 16px;text-align:center;color:var(--text-3);font-size:0.86rem}.gt-sheet-f{display:block;margin-bottom:14px}.gt-sheet-f label{display:block;font-size:0.78rem;font-weight:700;color:var(--text-3);margin-bottom:6px}.gt-sheet-f input,.gt-sheet-f select,.gt-sheet-f textarea{width:100%;min-height:44px;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text-1)}.gt-sheet-read{font-size:0.88rem;color:var(--text-1);margin-bottom:12px;line-height:1.5}.gt-actbar{display:block;margin-top:18px}.gt-actbar .gt-primary{display:block;width:100%;min-height:48px;font-size:0.9rem;font-weight:800;border-radius:10px;border:none;background:var(--accent);color:var(--bg);cursor:pointer;touch-action:manipulation}.gt-actbar .gt-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.gt-actbar .gt-pair button{min-height:48px;font-size:0.86rem;font-weight:700;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text-1);cursor:pointer;touch-action:manipulation;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gt-actbar .gt-quiet{display:block;width:100%;min-height:44px;margin-top:10px;font-size:0.84rem;font-weight:600;background:none;border:none;color:var(--text-3);cursor:pointer;touch-action:manipulation}@media (max-width: 768px){.gt-cols{grid-auto-flow:column;grid-auto-columns:84vw;grid-template-columns:none;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;-webkit-overflow-scrolling:touch}.gt-col{scroll-snap-align:start}.gt-tbl thead{display:none}.gt-tbl tr{display:block;border-bottom:1px solid var(--border)}.gt-tbl tr:last-child{border-bottom:none}.gt-tbl td{display:none;border-bottom:none}.gt-tbl td.gt-c-main{display:block;padding:12px 14px}.gt-sub{display:block;margin-top:6px;font-size:0.78rem;color:var(--text-2);line-height:1.45}.gt-switch button{padding:0 14px}.gt-acts button{flex:1 1 100%}}`;
+}
+
+/* ── part: P2-filterbar.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') str = String(str == null ? '' : str);
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function gtFilterBar(state) {
+  if (!state || typeof state !== 'object') state = {};
+
+  var view = state.view === 'list' ? 'list' : 'board';
+  var q = typeof state.q === 'string' ? state.q : '';
+  var client = typeof state.client === 'string' ? state.client : '';
+  var who = typeof state.who === 'string' ? state.who : '';
+  var shown = typeof state.shown === 'number' && !isNaN(state.shown) ? state.shown : 0;
+  var total = typeof state.total === 'number' && !isNaN(state.total) ? state.total : 0;
+  var held = typeof state.held === 'number' && !isNaN(state.held) ? state.held : 0;
+  var clients = Array.isArray(state.clients) ? state.clients : [];
+  var whos = Array.isArray(state.whos) ? state.whos : [];
+
+  var boardPressed = view === 'board' ? 'true' : 'false';
+  var listPressed = view === 'list' ? 'true' : 'false';
+
+  var hasFilter = q !== '' || client !== '' || who !== '';
+
+  var sentence = '';
+  if (hasFilter) {
+    sentence = 'Showing ' + shown + ' of ' + total + ' open client task' + (total === 1 ? '' : 's');
+  } else {
+    sentence = total + ' open client task' + (total === 1 ? '' : 's');
+  }
+
+  if (held > 0) {
+    sentence += ' <span class="gt-held">' + held + ' payment task' + (held === 1 ? ' is' : 's are') + ' not shown here.</span>';
+  }
+
+  var clientOptions = '<option value="">All clients (' + total + ')</option>';
+  for (var i = 0; i < clients.length; i++) {
+    var c = clients[i];
+    if (!c || typeof c !== 'object') continue;
+    var cId = typeof c.id === 'string' ? c.id : '';
+    var cName = typeof c.name === 'string' ? c.name : '';
+    var cN = typeof c.n === 'number' && !isNaN(c.n) ? c.n : 0;
+    var cSel = cId === client ? ' selected' : '';
+    clientOptions += '<option value="' + gtEsc(cId) + '"' + cSel + '>' + gtEsc(cName) + ' (' + cN + ')</option>';
+  }
+
+  var whoOptions = '<option value="">Everyone (' + total + ')</option>';
+  for (var j = 0; j < whos.length; j++) {
+    var w = whos[j];
+    if (!w || typeof w !== 'object') continue;
+    var wKey = typeof w.key === 'string' ? w.key : '';
+    var wLabel = typeof w.label === 'string' ? w.label : '';
+    var wN = typeof w.n === 'number' && !isNaN(w.n) ? w.n : 0;
+    var wSel = wKey === who ? ' selected' : '';
+    whoOptions += '<option value="' + gtEsc(wKey) + '"' + wSel + '>' + gtEsc(wLabel) + ' (' + wN + ')</option>';
+  }
+
+  var clearButton = '';
+  if (hasFilter) {
+    clearButton = '<button type="button" class="btn btn-ghost" id="gtClear" onclick="gtClearFilters()">Clear filters</button>';
+  }
+
+  return '<div class="gt-bar">' +
+    '<div class="gt-switch" role="group" aria-label="How to show the tasks">' +
+      '<button type="button" id="gtViewBoard" aria-pressed="' + boardPressed + '" onclick="gtSetView(\'board\')">Board</button>' +
+      '<button type="button" id="gtViewList" aria-pressed="' + listPressed + '" onclick="gtSetView(\'list\')">List</button>' +
+    '</div>' +
+    '<div class="gt-note" id="gtNote">' + sentence + '</div>' +
+  '</div>' +
+  '<div class="filter-bar" id="gtFilters">' +
+    '<input type="text" id="gtSearch" placeholder="Search a task or a client" aria-label="Search the tasks" value="' + gtEsc(q) + '">' +
+    '<select id="gtFClient" aria-label="Client">' + clientOptions + '</select>' +
+    '<select id="gtFWho" aria-label="Whose">' + whoOptions + '</select>' +
+    clearButton +
+  '</div>';
+}
+
+/* ── part: P3-list.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') str = String(str ?? '');
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function gtList(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return '<div class="gt-empty">No open client tasks match these filters.</div>';
+  }
+
+  const thead = '<thead><tr><th>Task</th><th>Client</th><th>Whose</th><th>Due</th><th>Priority</th><th>Stage</th></tr></thead>';
+
+  const tbody = '<tbody>' + rows.map(function(row) {
+    const id = row.id != null ? row.id : '';
+    const late = row.late === true;
+    const trClass = late ? ' class="gt-late"' : '';
+
+    const title = row.title != null && row.title !== '' ? row.title : 'Untitled task';
+    const stage = row.stage || 'todo';
+    const titleClass = stage === 'done' ? 'gt-title gt-struck' : 'gt-title';
+
+    const client = row.client != null && row.client !== '' ? row.client : 'No client';
+    const owner = row.owner != null && row.owner !== '' ? row.owner : 'No one';
+    const dueWords = row.dueWords != null && row.dueWords !== '' ? row.dueWords : 'no due date';
+
+    const subParts = [gtEsc(client), gtEsc(owner), gtEsc(dueWords)];
+    const sub = subParts.join(' &middot; ');
+
+    const dueCell = late
+      ? '<span class="gt-late-words">' + gtEsc(dueWords) + '</span>'
+      : gtEsc(dueWords);
+
+    const priority = row.priority != null && row.priority !== '' ? row.priority : 'none';
+
+    let stageWord = 'To do';
+    if (stage === 'stuck') stageWord = 'Stuck';
+    else if (stage === 'done') stageWord = 'Done';
+
+    return '<tr data-gt-id="' + gtEsc(String(id)) + '"' + trClass + '>' +
+      '<td class="gt-c-main"><div class="' + titleClass + '">' + gtEsc(title) + '</div><div class="gt-sub">' + sub + '</div></td>' +
+      '<td class="gt-client">' + gtEsc(client) + '</td>' +
+      '<td><span class="gt-owner">' + gtEsc(owner) + '</span></td>' +
+      '<td>' + dueCell + '</td>' +
+      '<td class="gt-prio">' + gtEsc(priority) + '</td>' +
+      '<td>' + gtEsc(stageWord) + '</td>' +
+      '</tr>';
+  }).join('') + '</tbody>';
+
+  return '<table class="gt-tbl">' + thead + tbody + '</table>';
+}
+
+/* ── part: P4-board.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function gtBoard(cols) {
+  if (!Array.isArray(cols) || cols.length === 0) {
+    return '<div class="gt-empty">No open client tasks match these filters.</div>';
+  }
+
+  let html = '<div class="gt-cols" id="gtBoard">';
+
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    if (!col || typeof col !== 'object') continue;
+
+    const key = typeof col.key === 'string' ? col.key : '';
+    const label = typeof col.label === 'string' ? col.label : '';
+    const cards = typeof col.cards === 'string' ? col.cards : '';
+    const n = typeof col.n === 'number' && !isNaN(col.n) ? col.n : 0;
+
+    html += '<div class="gt-col" data-gt-col="' + gtEsc(key) + '">';
+    html += '<div class="gt-col-head">';
+    html += '<span class="gt-col-t">' + gtEsc(label) + '</span>';
+    html += '<span class="gt-count">' + n + '</span>';
+    html += '</div>';
+
+    if (cards.trim() === '') {
+      html += '<div class="gt-empty">Nothing here.</div>';
+    } else {
+      html += cards;
+    }
+
+    html += '</div>';
+  }
+
+  html += '</div>';
+  return html;
+}
+
+/* ── part: P5-card.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function gtCard(row) {
+  if (!row || typeof row !== 'object') {
+    row = {};
+  }
+
+  const id = typeof row.id === 'number' || typeof row.id === 'string' ? String(row.id) : '';
+  const title = typeof row.title === 'string' && row.title.length ? row.title : 'Untitled task';
+  const client = typeof row.client === 'string' && row.client.length ? row.client : 'No client';
+  const owner = typeof row.owner === 'string' && row.owner.length ? row.owner : 'No one';
+  const dueWords = typeof row.dueWords === 'string' && row.dueWords.length ? row.dueWords : 'no due date';
+  const late = Boolean(row.late);
+  const stage = (typeof row.stage === 'string' && ['todo', 'stuck', 'done'].includes(row.stage)) ? row.stage : 'todo';
+  const priority = (typeof row.priority === 'string' && ['urgent', 'high', 'medium', 'low'].includes(row.priority)) ? row.priority : '';
+  const stuckNote = typeof row.stuckNote === 'string' ? row.stuckNote : '';
+  const busy = Boolean(row.busy);
+
+  const cardClasses = ['gt-card'];
+  if (late) cardClasses.push('gt-late');
+
+  const titleClasses = ['gt-title'];
+  if (stage === 'done') titleClasses.push('gt-struck');
+
+  const dueClassAttr = late ? ' class="gt-late-words"' : '';
+
+  let priorityHtml = '';
+  if (priority) {
+    priorityHtml = `<span class="gt-prio">${gtEsc(priority)}</span>`;
+  }
+
+  let stuckNoteHtml = '';
+  if (stage === 'stuck' && stuckNote.length) {
+    stuckNoteHtml = `<div class="gt-stuck-note">Stuck: ${gtEsc(stuckNote)}</div>`;
+  }
+
+  let buttonsHtml = '';
+  const disabledAttr = busy ? ' disabled' : '';
+
+  if (stage === 'todo') {
+    buttonsHtml = `<button type="button" data-gt-do="done" data-gt-id="${gtEsc(id)}"${disabledAttr}>Done</button>`
+      + `<button type="button" data-gt-do="stuck" data-gt-id="${gtEsc(id)}"${disabledAttr}>Stuck</button>`;
+  } else if (stage === 'stuck') {
+    buttonsHtml = `<button type="button" data-gt-do="done" data-gt-id="${gtEsc(id)}"${disabledAttr}>Done</button>`
+      + `<button type="button" data-gt-do="todo" data-gt-id="${gtEsc(id)}"${disabledAttr}>Back to to do</button>`;
+  } else if (stage === 'done') {
+    buttonsHtml = `<button type="button" data-gt-do="todo" data-gt-id="${gtEsc(id)}"${disabledAttr}>Not done after all</button>`;
+  }
+
+  const actsHtml = buttonsHtml ? `<div class="gt-acts">${buttonsHtml}</div>` : '';
+
+  return `<div class="${cardClasses.join(' ')}" data-gt-id="${gtEsc(id)}" draggable="true" role="button" tabindex="0" aria-label="Open ${gtEsc(title)}">`
+    + `<div class="${titleClasses.join(' ')}">${gtEsc(title)}</div>`
+    + `<div class="gt-meta"><span class="gt-client">${gtEsc(client)}</span><span class="gt-owner">${gtEsc(owner)}</span><span${dueClassAttr}>${gtEsc(dueWords)}</span>${priorityHtml}</div>`
+    + stuckNoteHtml
+    + actsHtml
+    + `</div>`;
+}
+
+/* ── part: P6-sheet.js ───────────────────────────────────────── */
+function gtEsc(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function gtSheet(row, opts) {
+  if (!row || typeof row !== 'object') row = {};
+  if (!opts || typeof opts !== 'object') opts = {};
+
+  const id = typeof row.id === 'number' || typeof row.id === 'string' ? row.id : '';
+  const title = typeof row.title === 'string' ? row.title : 'Untitled task';
+  const client = typeof row.client === 'string' ? row.client : '';
+  const owner = typeof row.owner === 'string' ? row.owner : '';
+  const ownerKey = typeof row.ownerKey === 'string' ? row.ownerKey : '';
+  const due = typeof row.due === 'string' ? row.due : '';
+  const dueWords = typeof row.dueWords === 'string' ? row.dueWords : '';
+  const priority = typeof row.priority === 'string' ? row.priority : '';
+  const stage = typeof row.stage === 'string' ? row.stage : 'todo';
+  const stuckNote = typeof row.stuckNote === 'string' ? row.stuckNote : '';
+
+  const editing = opts.editing === true;
+  const saving = opts.saving === true;
+  const whos = Array.isArray(opts.whos) ? opts.whos : [];
+
+  const stageWord = stage === 'done' ? 'Done' : stage === 'stuck' ? 'Stuck' : 'To do';
+  const priorityWord = priority || 'no priority';
+  const dueDateValue = due ? due.slice(0, 10) : '';
+
+  if (!editing) {
+    let html = '';
+    html += '<div class="gt-sheet-read"><b>' + gtEsc(title) + '</b></div>';
+    html += '<div class="gt-sheet-read">' + gtEsc(client) + ' &middot; ' + gtEsc(owner) + '</div>';
+    html += '<div class="gt-sheet-read">' + gtEsc(dueWords) + ' &middot; ' + gtEsc(priorityWord) + ' &middot; ' + gtEsc(stageWord) + '</div>';
+    if (stage === 'stuck' && stuckNote) {
+      html += '<div class="gt-sheet-read">Stuck: ' + gtEsc(stuckNote) + '</div>';
+    }
+    html += '<div class="gt-actbar">';
+    html += '<button type="button" class="gt-primary" data-gt-do="edit" data-gt-id="' + gtEsc(String(id)) + '">Edit this task</button>';
+    html += '<div class="gt-pair">';
+    if (stage === 'done') {
+      html += '<button type="button" class="gt-quiet" data-gt-do="todo" data-gt-id="' + gtEsc(String(id)) + '">To do</button>';
+    } else if (stage === 'stuck') {
+      html += '<button type="button" class="gt-quiet" data-gt-do="todo" data-gt-id="' + gtEsc(String(id)) + '">To do</button>';
+      html += '<button type="button" class="gt-quiet" data-gt-do="done" data-gt-id="' + gtEsc(String(id)) + '">Done</button>';
+    } else {
+      html += '<button type="button" class="gt-quiet" data-gt-do="done" data-gt-id="' + gtEsc(String(id)) + '">Done</button>';
+      html += '<button type="button" class="gt-quiet" data-gt-do="stuck" data-gt-id="' + gtEsc(String(id)) + '">Stuck</button>';
+    }
+    html += '</div>';
+    html += '<button type="button" class="gt-quiet" data-gt-do="close">Close</button>';
+    html += '</div>';
+    return html;
+  }
+
+  let html = '';
+  html += '<div class="gt-sheet-f"><label for="gtETitle">Task</label><input type="text" id="gtETitle" value="' + gtEsc(title) + '"></div>';
+  html += '<div class="gt-sheet-f"><label for="gtEDue">Due date</label><input type="date" id="gtEDue" value="' + gtEsc(dueDateValue) + '"></div>';
+
+  const priorities = ['urgent', 'high', 'medium', 'low'];
+  html += '<div class="gt-sheet-f"><label for="gtEPrio">Priority</label><select id="gtEPrio">';
+  for (let i = 0; i < priorities.length; i++) {
+    const p = priorities[i];
+    const sel = p === priority ? ' selected' : '';
+    html += '<option value="' + gtEsc(p) + '"' + sel + '>' + gtEsc(p) + '</option>';
+  }
+  html += '</select></div>';
+
+  html += '<div class="gt-sheet-f"><label for="gtEWho">Whose</label><select id="gtEWho">';
+  html += '<option value="">No one</option>';
+  let ownerInList = false;
+  for (let i = 0; i < whos.length; i++) {
+    const w = whos[i];
+    if (w && typeof w === 'object') {
+      const key = typeof w.key === 'string' ? w.key : '';
+      const label = typeof w.label === 'string' ? w.label : '';
+      const sel = key === ownerKey ? ' selected' : '';
+      if (key === ownerKey) ownerInList = true;
+      html += '<option value="' + gtEsc(key) + '"' + sel + '>' + gtEsc(label) + '</option>';
+    }
+  }
+  if (ownerKey && !ownerInList) {
+    html += '<option value="' + gtEsc(ownerKey) + '" selected>' + gtEsc(owner) + ' (not on the list)</option>';
+  }
+  html += '</select></div>';
+
+  html += '<div class="gt-actbar">';
+  const saveDisabled = saving ? ' disabled' : '';
+  const saveText = saving ? 'Saving' : 'Save the changes';
+  html += '<button type="button" class="gt-primary" data-gt-do="save" data-gt-id="' + gtEsc(String(id)) + '"' + saveDisabled + '>' + gtEsc(saveText) + '</button>';
+  html += '<button type="button" class="gt-quiet" data-gt-do="cancel">Cancel</button>';
+  html += '</div>';
+
+  return html;
+}
+
+/* ── part: CLAUDE-wiring.js ───────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════════════
+   GT, THE CLIENT TASKS PAGE, THE WIRING (Thulaib, 30 Nov 2026, bb_pending 2435).
+   The Command Centre writes every client task to the shared `tasks` table with a
+   client_id and an `assign`. This app only ever read the From card's
+   sent_to_id = me, so Farhath, the head of this area, could not see the work his
+   area owes. This page reads them all, with the owner on every row.
+
+   The six pure parts (gtCss, gtFilterBar, gtList, gtBoard, gtCard, gtSheet) draw.
+   NOTHING here draws HTML and nothing there touches the network or the DOM.
+
+   Columns written: done, completed_at, updated_at, done_by, stuck_at, stuck_note,
+   title, due, priority, assign. Every one of them exists on `tasks`, read from the
+   live schema on 30 Nov 2026. There is no `status` column and no `deadline` column:
+   writing either is the silent PGRST204 of 20 November.
+   `tasks.notes` is never read and never written here.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* Two reads, never one with an `or=` group: the open ones, and the ones finished
+   today, which the board shows in its third column. Both carry the same two
+   conditions, so neither read can ever stray off the client task book. */
+const GT_COLS = 'id,client_id,title,assign,due,priority,category,done,completed_at,updated_at,done_by,stuck_at,stuck_note,created_at';
+const GT_OPEN_QUERY = '?select=' + GT_COLS + '&client_id=not.is.null&cancelled_at=is.null&done=not.is.true&order=due.asc.nullslast,id.asc&limit=1000';
+function gtDoneTodayQuery(){
+  return '?select=' + GT_COLS + '&client_id=not.is.null&cancelled_at=is.null&done=is.true'
+    + '&completed_at=gte.' + gtDayStartISO() + '&order=completed_at.desc&limit=400';
+}
+const GT_EVERY = 30000;               /* the shared task book rule, 20 Nov 2026 */
+const GT_VIEW_KEY = 'bbgfx_gt_view';  /* the switch the person chose is remembered */
+const GT_BUSY = {};                   /* one lock per row: a double press cannot fire two writes */
+const GT = {
+  rows: null, done: [], at: 0, busy: false, failed: false,
+  view: 'board', q: '', client: '', who: '',
+  sheetId: null, editing: false, saving: false, asking: false
+};
+try{ const v = localStorage.getItem(GT_VIEW_KEY); if(v==='list'||v==='board') GT.view = v; }catch(e){}
+
+/* ─── who may open it ─────────────────────────────────────────────────────────
+   canApprove() is already exactly head plus graphic_head plus smm, so it is this
+   page's gate too: the heads, Farhath and the three SMM seats, never a designer. */
+function gtCanSee(){ return canApprove(); }
+/* Payment tasks go to role `head` alone, and the count of what is held back is
+   always printed. Finance data does not go where it is not needed. */
+function gtMoneySeen(){ return !!currentUser && currentUser.role === 'head'; }
+function gtHasMoney(t){
+  const s = String((t && t.title) || '');
+  return (t && t.category === 'Payment') || /(\bLKR|\bRs\.?|\$)\s?\d/i.test(s)
+    || /\b\d[\d,.]*\s?(LKR\b|rupees)/i.test(s) || /\d\/-/.test(s);
+}
+
+/* ─── words and days, Colombo ─────────────────────────────────────────────── */
+function gtToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Colombo'}).format(new Date()); }
+function gtDayStartISO(){
+  /* midnight in Colombo, as an instant the database understands */
+  return new Date(gtToday() + 'T00:00:00+05:30').toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+function gtDay(d){
+  const x = new Date(d + 'T12:00:00');
+  if(isNaN(x)) return String(d);
+  return x.toLocaleDateString('en-GB',{weekday:'short'}) + ' ' + x.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+}
+function gtDueWords(due, today){
+  if(!due) return '';
+  if(due < today) return 'was due ' + gtDay(due);
+  if(due === today) return 'due today';
+  return 'due ' + gtDay(due);
+}
+function gtOwnerKey(t){ return String((t && t.assign) || '').trim().toLowerCase(); }
+function gtOwnerName(k){
+  if(!k) return 'No one';
+  const m = {th:'Thulaib', sh:'Shiara', both:'Thulaib and Shiara', smm:'SMM team',
+    gd:'Graphic team', graphic:'Graphic team', video:'Video team', video_head:'Ushane'};
+  return m[k] || k.charAt(0).toUpperCase() + k.slice(1);
+}
+function gtClientName(id){
+  const c = (clients || []).find(x => String(x.id) === String(id));
+  return c ? c.name : 'Client ' + id;
+}
+function gtStage(t){ return t.done ? 'done' : (t.stuck_at ? 'stuck' : 'todo'); }
+/* one row, in the shape the pure parts take */
+function gtRow(t){
+  const today = gtToday(), key = gtOwnerKey(t);
+  return {
+    id: t.id, title: t.title || '', client: gtClientName(t.client_id),
+    owner: gtOwnerName(key), ownerKey: key,
+    due: t.due || '',
+    /* always words, never an empty string: the sheet prints the due line as it is given,
+       so a task with no date read "  no priority  Stuck" with a dangling separator.
+       Caught by checks/words.mjs on 30 Nov 2026, in the rendered page. */
+    dueWords: gtDueWords(t.due, today) || 'no due date',
+    late: !!(t.due && t.due < today && !t.done),
+    priority: String(t.priority || '').toLowerCase(),
+    stage: gtStage(t), stuckNote: t.stuck_note || '', busy: !!GT_BUSY[t.id]
+  };
+}
+
+/* ─── the read ────────────────────────────────────────────────────────────── */
+async function gtLoad(){
+  if(!gtCanSee() || GT.busy) return;
+  GT.busy = true;
+  try{
+    const open = await sbGet('tasks', GT_OPEN_QUERY);
+    if(!Array.isArray(open)) throw new Error((open && open.message) || 'not a list');
+    const fin = await sbGet('tasks', gtDoneTodayQuery());
+    GT.rows = open; GT.done = Array.isArray(fin) ? fin : []; GT.failed = false;
+  }catch(e){ console.error('[gt] client tasks', e); GT.failed = true; }
+  GT.busy = false; GT.at = Date.now();
+  gtRender(true);
+}
+function gtTick(){
+  const s = document.getElementById('section-gtasks');
+  if(document.hidden || !currentUser || !gtCanSee() || !s || !s.classList.contains('active')) return;
+  gtLoad();
+}
+setInterval(gtTick, GT_EVERY);
+window.addEventListener('focus', gtTick);
+document.addEventListener('visibilitychange', gtTick);
+
+/* ─── the page ────────────────────────────────────────────────────────────── */
+function gtPage(){
+  if(!gtCanSee()){ toast('The client tasks are for the heads and the SMMs', 'error'); return navigateTo('dashboard'); }
+  gtRender(true);
+  if(GT.rows === null || Date.now() - GT.at > GT_EVERY) gtLoad();
+}
+function gtSetView(v){
+  GT.view = v === 'list' ? 'list' : 'board';
+  try{ localStorage.setItem(GT_VIEW_KEY, GT.view); }catch(e){}
+  gtRender(true);
+}
+function gtClearFilters(){ GT.q = ''; GT.client = ''; GT.who = ''; gtRender(true); }
+function gtRetry(){ GT.failed = false; GT.rows = null; gtRender(true); gtLoad(); }
+
+/* every row this person is allowed to see, money gate first so the count is honest */
+function gtSeen(){
+  const all = (GT.rows || []).concat(GT.done || []);
+  if(gtMoneySeen()) return { rows: all, held: 0 };
+  const rows = all.filter(t => !gtHasMoney(t));
+  return { rows: rows, held: all.length - rows.length };
+}
+function gtMatch(r){
+  if(GT.client && String(r.client_id) !== String(GT.client)) return false;
+  if(GT.who && gtOwnerKey(r) !== GT.who) return false;
+  if(GT.q){
+    const q = GT.q.toLowerCase();
+    if(String(r.title || '').toLowerCase().indexOf(q) < 0 && gtClientName(r.client_id).toLowerCase().indexOf(q) < 0) return false;
+  }
+  return true;
+}
+function gtRender(byHand){
+  const el = document.getElementById('gtRoot');
+  if(!el) return;
+  if(!gtCanSee()){ el.innerHTML = ''; return; }
+  /* THE FILTER NEVER REBUILDS UNDER AN OPEN SELECT. The 30 second re-read used to
+     drop the list out from under a half made choice. A person's own press passes
+     byHand, so their own change always redraws. */
+  const was = document.activeElement;
+  if(!byHand && was && el.contains(was) && (was.tagName === 'SELECT' || was.tagName === 'INPUT')) return;
+  const keepId = was && el.contains(was) ? was.id : '';
+  let caret = null;
+  try{ if(keepId && was.selectionStart != null) caret = was.selectionStart; }catch(e){}
+
+  if(GT.rows === null){
+    el.innerHTML = GT.failed
+      ? '<div class="gt-empty">The client tasks could not be read. <button type="button" class="btn btn-ghost" data-gt-do="retry">Try again</button></div>'
+      : '<div class="gt-empty">Reading the client tasks</div>';
+    return;
+  }
+  const seen = gtSeen();
+  const openRows = seen.rows.filter(t => !t.done);
+  const mine = seen.rows.filter(gtMatch);
+
+  /* both selects are built from the rows actually on this screen, and a filter
+     whose value has left the list falls back to everything rather than nothing */
+  const perClient = {}, perWho = {};
+  openRows.forEach(t => {
+    perClient[t.client_id] = (perClient[t.client_id] || 0) + 1;
+    const k = gtOwnerKey(t); perWho[k] = (perWho[k] || 0) + 1;
+  });
+  if(GT.client && !perClient[GT.client]) GT.client = '';
+  if(GT.who && !perWho[GT.who]) GT.who = '';
+  const clientOpts = Object.keys(perClient)
+    .map(id => ({ id: String(id), name: gtClientName(id), n: perClient[id] }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const whoOpts = Object.keys(perWho)
+    .map(k => ({ key: k, label: gtOwnerName(k), n: perWho[k] }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+
+  const bar = gtFilterBar({ view: GT.view, q: GT.q, client: GT.client, who: GT.who,
+    total: openRows.length, shown: mine.filter(t => !t.done).length, held: seen.held,
+    clients: clientOpts, whos: whoOpts });
+
+  let body;
+  if(GT.view === 'list'){
+    body = gtList(mine.map(gtRow));
+  }else{
+    const by = { todo: [], stuck: [], done: [] };
+    mine.forEach(t => { by[gtStage(t)].push(t); });
+    const cols = [
+      { key: 'todo', label: 'To do', n: by.todo.length, cards: by.todo.map(t => gtCard(gtRow(t))).join('') },
+      { key: 'stuck', label: 'Stuck', n: by.stuck.length, cards: by.stuck.map(t => gtCard(gtRow(t))).join('') },
+      { key: 'done', label: 'Done today', n: by.done.length, cards: by.done.map(t => gtCard(gtRow(t))).join('') }
+    ];
+    body = gtBoard(cols);
+  }
+  el.innerHTML = '<div class="gt-wrap">' + bar + body + '</div>';
+  if(keepId){
+    const back = document.getElementById(keepId);
+    if(back){ try{ back.focus({preventScroll:true}); if(caret != null && back.setSelectionRange) back.setSelectionRange(caret, caret); }catch(e){} }
+  }
+}
+
+/* ─── the sheet ───────────────────────────────────────────────────────────── */
+function gtFind(id){
+  return (GT.rows || []).concat(GT.done || []).find(t => String(t.id) === String(id));
+}
+function gtWhos(){
+  const seen = {}, out = [];
+  ((GT.rows || []).concat(GT.done || [])).forEach(t => {
+    const k = gtOwnerKey(t); if(!k || seen[k]) return; seen[k] = 1; out.push({ key: k, label: gtOwnerName(k) });
+  });
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+function gtOpenSheet(id){
+  const t = gtFind(id); if(!t) return;
+  GT.sheetId = t.id; GT.editing = false; GT.saving = false; GT.asking = false;
+  gtSheetRender(); openModal('modalGtTask');
+}
+function gtCloseSheet(){
+  GT.sheetId = null; GT.editing = false; GT.saving = false; GT.asking = false;
+  closeModal('modalGtTask');
+}
+function gtSheetRender(){
+  const el = document.getElementById('gtSheetBody'); if(!el) return;
+  const t = gtFind(GT.sheetId); if(!t){ el.innerHTML = ''; return; }
+  if(GT.asking){
+    /* THE REASON FOR STUCK IS ASKED IN THE SHEET, never in a prompt(). An empty
+       reason is refused in a toast, because "stuck" with no why helps nobody. */
+    el.innerHTML = '<div class="gt-sheet-read"><b>' + esc(t.title || 'Untitled task') + '</b></div>'
+      + '<div class="gt-sheet-f"><label for="gtStuckWhy">Why is it stuck?</label>'
+      + '<textarea id="gtStuckWhy" rows="3" placeholder="What is holding it up"></textarea></div>'
+      + '<div class="gt-actbar">'
+      + '<button type="button" class="gt-primary" data-gt-do="stuckSave" data-gt-id="' + esc(String(t.id)) + '">Mark it stuck</button>'
+      + '<button type="button" class="gt-quiet" data-gt-do="cancelStuck">Cancel</button>'
+      + '</div>';
+    const box = document.getElementById('gtStuckWhy');
+    if(box){ box.value = t.stuck_note || ''; try{ box.focus({preventScroll:true}); }catch(e){} }
+    return;
+  }
+  el.innerHTML = gtSheet(gtRow(t), { editing: GT.editing, saving: GT.saving, whos: gtWhos() });
+}
+
+/* ─── the writes ──────────────────────────────────────────────────────────── */
+function gtNow(){ return new Date().toISOString(); }
+async function gtMove(id, stage, note){
+  const t = gtFind(id);
+  if(!t || GT_BUSY[id]) return;
+  const was = { done: t.done, completed_at: t.completed_at, updated_at: t.updated_at,
+    done_by: t.done_by, stuck_at: t.stuck_at, stuck_note: t.stuck_note };
+  const now = gtNow();
+  let patch;
+  if(stage === 'done'){
+    /* stuck_note is left as written: it is the record of what held the task up */
+    patch = { done: true, completed_at: now, updated_at: now,
+      done_by: (currentUser && currentUser.name) || null, stuck_at: null };
+  }else if(stage === 'stuck'){
+    patch = { done: false, completed_at: null, updated_at: now, stuck_at: now, stuck_note: note || '' };
+  }else{
+    patch = { done: false, completed_at: null, updated_at: now, stuck_at: null, stuck_note: null };
+  }
+  GT_BUSY[id] = true; Object.assign(t, patch); gtRender(true); if(GT.sheetId) gtSheetRender();
+  let ok = false;
+  try{ ok = await sbPatch('tasks', 'id=eq.' + encodeURIComponent(id), patch); }
+  catch(e){ console.error('[gt] move', e); ok = false; }
+  GT_BUSY[id] = false;
+  if(!ok){
+    Object.assign(t, was);
+    toast('That did not save. Try again', 'error');
+  }else{
+    toast(stage === 'done' ? 'Marked done' : stage === 'stuck' ? 'Marked stuck' : 'Back on the to do list');
+    /* a task finished here belongs in Done today, and one reopened belongs back in
+       the open book, so the two lists are put right without waiting for the re-read */
+    GT.rows = (GT.rows || []).filter(x => String(x.id) !== String(id));
+    GT.done = (GT.done || []).filter(x => String(x.id) !== String(id));
+    if(patch.done) GT.done.unshift(t); else GT.rows.push(t);
+  }
+  gtRender(true); if(GT.sheetId) gtSheetRender();
+}
+/* AN EDIT NEVER MOVES A TASK BY ACCIDENT. Only the fields that actually changed are
+   sent, and Whose is prefilled from the row, so a change of owner is a decision and
+   never a side effect. The video build of 30 Nov learned this the hard way: a form
+   that defaulted assign to `video` took tasks off their owners. */
+async function gtSave(){
+  const t = gtFind(GT.sheetId);
+  if(!t || GT.saving) return;
+  const title = (document.getElementById('gtETitle') || {}).value;
+  const due = (document.getElementById('gtEDue') || {}).value;
+  const prio = (document.getElementById('gtEPrio') || {}).value;
+  const who = (document.getElementById('gtEWho') || {}).value;
+  if(!String(title || '').trim()){ toast('A task needs a title', 'error'); return; }
+  const patch = {}, was = {};
+  const put = (col, val) => { if(String(t[col] == null ? '' : t[col]) !== String(val == null ? '' : val)){ was[col] = t[col]; patch[col] = val; } };
+  put('title', String(title).trim());
+  put('due', String(due || '') || null);
+  /* the book holds High and Medium in mixed case, so a priority is only ever
+     rewritten when the person changed it, and then in the app's own Title Case */
+  if(String(prio || '').toLowerCase() !== String(t.priority || '').toLowerCase()){
+    was.priority = t.priority; patch.priority = String(prio).charAt(0).toUpperCase() + String(prio).slice(1);
+  }
+  if(String(who || '') !== gtOwnerKey(t)){ was.assign = t.assign; patch.assign = String(who || '') || null; }
+  if(!Object.keys(patch).length){ GT.editing = false; gtSheetRender(); toast('Nothing changed'); return; }
+  patch.updated_at = gtNow(); was.updated_at = t.updated_at;
+  GT.saving = true; gtSheetRender();
+  let ok = false;
+  try{ ok = await sbPatch('tasks', 'id=eq.' + encodeURIComponent(t.id), patch); }
+  catch(e){ console.error('[gt] save', e); ok = false; }
+  GT.saving = false;
+  if(!ok){ Object.assign(t, was); gtSheetRender(); toast('That did not save. Try again', 'error'); return; }
+  Object.assign(t, patch);
+  GT.editing = false; gtSheetRender(); gtRender(true);
+  toast('Saved');
+}
+
+/* ─── the presses, delegated once, so no row carries a handler ───────────── */
+function gtDo(what, id){
+  if(what === 'retry') return gtRetry();
+  if(what === 'close') return gtCloseSheet();
+  if(what === 'cancel'){ GT.editing = false; return gtSheetRender(); }
+  if(what === 'cancelStuck'){ GT.asking = false; return gtSheetRender(); }
+  if(what === 'edit'){ GT.editing = true; return gtSheetRender(); }
+  if(what === 'save') return gtSave();
+  if(what === 'stuckSave'){
+    const box = document.getElementById('gtStuckWhy');
+    const why = box ? String(box.value || '').trim() : '';
+    if(!why){ toast('Say why it is stuck', 'error'); if(box) box.focus(); return; }
+    GT.asking = false;
+    return gtMove(id, 'stuck', why);
+  }
+  if(what === 'stuck'){
+    const t = gtFind(id); if(!t) return;
+    GT.sheetId = t.id; GT.editing = false; GT.asking = true;
+    gtSheetRender(); openModal('modalGtTask');
+    return;
+  }
+  if(what === 'done' || what === 'todo') return gtMove(id, what);
+}
+document.addEventListener('click', function(e){
+  const root = document.getElementById('gtRoot'), sheet = document.getElementById('gtSheetBody');
+  const inRoot = root && root.contains(e.target), inSheet = sheet && sheet.contains(e.target);
+  if(!inRoot && !inSheet) return;
+  const btn = e.target.closest ? e.target.closest('[data-gt-do]') : null;
+  if(btn){
+    e.stopPropagation();
+    return gtDo(btn.getAttribute('data-gt-do'), btn.getAttribute('data-gt-id'));
+  }
+  if(!inRoot) return;
+  const card = e.target.closest ? e.target.closest('.gt-card, tr[data-gt-id]') : null;
+  if(card) gtOpenSheet(card.getAttribute('data-gt-id'));
+});
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const root = document.getElementById('gtRoot');
+  if(!root || !root.contains(e.target)) return;
+  const card = e.target.closest ? e.target.closest('.gt-card') : null;
+  if(!card) return;
+  e.preventDefault(); gtOpenSheet(card.getAttribute('data-gt-id'));
+});
+document.addEventListener('input', function(e){
+  if(e.target && e.target.id === 'gtSearch'){ GT.q = e.target.value; gtRender(true); }
+});
+document.addEventListener('change', function(e){
+  if(!e.target) return;
+  if(e.target.id === 'gtFClient'){ GT.client = e.target.value; gtRender(true); }
+  if(e.target.id === 'gtFWho'){ GT.who = e.target.value; gtRender(true); }
+});
+/* DESK DRAG. Touch drag is deliberately not built: every move is also a button on
+   the card, so a phone does everything a desk does (bb_pending 2448). */
+document.addEventListener('dragstart', function(e){
+  const card = e.target.closest ? e.target.closest('.gt-card') : null;
+  const root = document.getElementById('gtRoot');
+  if(!card || !root || !root.contains(card)) return;
+  try{ e.dataTransfer.setData('text/plain', card.getAttribute('data-gt-id')); e.dataTransfer.effectAllowed = 'move'; }catch(err){}
+});
+document.addEventListener('dragover', function(e){
+  const col = e.target.closest ? e.target.closest('.gt-col') : null;
+  const root = document.getElementById('gtRoot');
+  if(!col || !root || !root.contains(col)) return;
+  e.preventDefault();
+  root.querySelectorAll('.gt-col.gt-over').forEach(c => { if(c !== col) c.classList.remove('gt-over'); });
+  col.classList.add('gt-over');
+});
+document.addEventListener('drop', function(e){
+  const col = e.target.closest ? e.target.closest('.gt-col') : null;
+  const root = document.getElementById('gtRoot');
+  if(!col || !root || !root.contains(col)) return;
+  e.preventDefault();
+  col.classList.remove('gt-over');
+  let id = '';
+  try{ id = e.dataTransfer.getData('text/plain'); }catch(err){}
+  const stage = col.getAttribute('data-gt-col');
+  const t = id && gtFind(id);
+  if(!t || gtStage(t) === stage) return;
+  if(stage === 'stuck') return gtDo('stuck', id);
+  gtMove(id, stage);
+});
+document.addEventListener('dragend', function(){
+  const root = document.getElementById('gtRoot');
+  if(root) root.querySelectorAll('.gt-col.gt-over').forEach(c => c.classList.remove('gt-over'));
+});
+
+/* ── the page's own stylesheet, from gtCss() ─────────────────── */
+(function(){
+  if(document.getElementById('gt-style')) return;
+  var st = document.createElement('style'); st.id = 'gt-style';
+  /* this app's text colour is --text; the parts ask for --text-1, so it is scoped
+     here, exactly as HWG_THEME does for the weekly goals block */
+  st.textContent = '.gt-wrap,#gtSheetBody{--text-1:var(--text)}' + gtCss();
+  document.head.appendChild(st);
+})();
+</script>
+<!-- @@GT_CLIENT_TASKS@@ END -->
 </body>
 </html>
 <!-- @@BB_WORKTIME_BEGIN@@ -->

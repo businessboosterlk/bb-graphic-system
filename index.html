@@ -8648,6 +8648,31 @@ function hwgLandedCount(goals){
 }
 
 /* ── THE WRITES ─────────────────────────────────────────────────────────── */
+/* ── THE WRITE IS A PATCH OR A POST, NEVER AN UPSERT ─────────────────────
+   Measured on 30 November 2026 against a throwaway table carrying the exact column grants the
+   approval migration applies, written to with a page's own anon key. An upsert came back 401 with
+   42501 on an EMPTY table. A plain insert came back 201 and a PATCH of the five panel columns came
+   back 204. PostgREST sends an upsert as `insert ... on conflict do update set` over every column
+   in the payload, `person` and `week_start` included, and a page holds UPDATE on neither of those
+   two, so Postgres refuses the whole statement at plan time whether a conflict happens or not.
+   Granting those two columns would let any page move a week of goals onto another person's name,
+   so the write changed instead: PATCH when this person's week already has a row, POST when it does
+   not, then PATCH on a duplicate key so two tabs saving at once cannot lose a save. The seven
+   calls are in DECISIONS.md part F11. */
+function hwgKeyOf(row){ return { person: row.person, week_start: row.week_start }; }
+function hwgPatchOf(row){
+  const p = {};
+  for(const k in row) if(k !== 'person' && k !== 'week_start') p[k] = row[k];
+  return p;
+}
+function hwgRowStands(){ return !!HWG_ROW; }
+/* A duplicate key is not a refusal. It means the row appeared between the read and the write. */
+function hwgIsDuplicate(e){
+  if(!e) return false;
+  const c = String((e && (e.code || e.status)) || '');
+  return c === '23505' || c === '409' || /duplicate key/i.test(String((e && (e.message || e.details)) || ''));
+}
+
 async function hwgSaveGoals(){
   if(HWG_BUSY) return;
   const goals = [];
@@ -8899,8 +8924,19 @@ async function hwgReadHeads(){
   return Array.isArray(r) ? r : [];
 }
 async function hwgWrite(row){
-  return await sbUpsert('head_week_goals', row, 'person,week_start');
+  const k = hwgKeyOf(row);
+  const q = 'person=eq.' + encodeURIComponent(k.person) + '&week_start=eq.' + k.week_start;
+  if(hwgRowStands()) return await sbPatch('head_week_goals', q, hwgPatchOf(row));
+  /* sbPost hands back the parsed body: an array of rows when it worked, an object carrying a code
+     when it did not. The app's merge helper is never used on this table, for the reason above. */
+  const made = await sbPost('head_week_goals', row);
+  if(Array.isArray(made)) return true;
+  if(!hwgIsDuplicate(made)) return false;
+  return await sbPatch('head_week_goals', q, hwgPatchOf(row));
 }
+
+/* ══ END OF THE HEAD WEEK GOALS BLOCK. Nothing below this line belongs to it. ══ */
+
 </script>
 
 <!-- ============================================================

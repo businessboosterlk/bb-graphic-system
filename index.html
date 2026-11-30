@@ -8518,6 +8518,21 @@ function hwgMonday(d){
   t.setDate(t.getDate() - (dow - 1));
   return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 }
+/* THULAIB AND SHIARA, ON HIS OWN ASK OF 30 NOVEMBER 2026: "ADD THE GOALS FOR ME AND SHIARA AS
+   WELL". They are the CEO and the COO, so not one of the four apps calls either of them a head.
+   The Graphic System gives them role `head`, the Dev System `admin` with a title of CEO or COO,
+   the SMM Workspace `CEO` and `COO` and the Video System plain `admin` alongside the three SMM
+   seats. No single role across the four names exactly these two. Widening a role would have
+   handed the panel to whoever else happens to carry it: in the Video System `admin` would have
+   caught Nirvana, Tiana and Hithesh a second time. Their NAMES are the one thing all four apps
+   agree on and USERS in every app already spells them this way. The panel keys on the person and
+   the week like everybody else's, so whichever of the four they open shows the same single row. */
+const HWG_TOP_PAIR = ['THULAIB','SHIARA'];
+function hwgIsTopPair(){
+  /* hwgWho lives below in the app seam. A function declaration hoists, so this is safe. */
+  return HWG_TOP_PAIR.indexOf(String((typeof hwgWho === 'function' ? hwgWho() : '') || '').trim().toUpperCase()) !== -1;
+}
+
 const HWG_DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 function hwgDayName(d){ const t = (d instanceof Date && !isNaN(d)) ? d : new Date(); return HWG_DAYS[t.getDay()]; }
 const HWG_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -8683,21 +8698,72 @@ async function hwgSaveWeek(){
   await hwgLoad(); renderWeekGoals(true);
 }
 
-/* ── THE APPROVAL ───────────────────────────────────────────────────────── */
-/* 30 November 2026: each person's three goals are approved by Thulaib and Shiara. The two
-   columns are only READ here. No write above names them, so a save can never set or clear an
-   approval. The buttons that set them are a later step. */
+/* ── THE APPROVAL AND THE SUGGESTION ────────────────────────────────────── */
+/* 30 November 2026, on Thulaib's words: "so me and shiara can give approval or suggestion on what
+   should be the goal for that person". Everything below is the READ half. Nothing here writes.
+   An approval and a suggestion reach the row only through head_week_goal_decide, which proves on
+   the server that the caller is Thulaib or Shiara. No save in this file names any of these
+   columns, and a page holds no grant on them either (migration section 6), so a page cannot set
+   its own approval even with this block rewritten in the console.
+
+   THE FINGERPRINT. goals_fp is md5 of the goals as they stand, written by the table's own trigger.
+   An approval keeps the fingerprint it was given against. When the two disagree, the goals were
+   rewritten after the approval, and the panel says so rather than calling it approved. Both
+   fingerprints come from the server: the page does no hashing of its own, so it has nothing to
+   disagree with the database about. */
+function hwgApprovalState(row){
+  const now = (row && row.goals_fp) ? String(row.goals_fp) : '';
+  function one(ok, fp){
+    if(!ok) return 'waiting';
+    /* A week approved before the fingerprints existed carries none. Calling that one changed
+       would be the page inventing a fact, so it is taken at its word. */
+    if(!now || !fp) return 'yes';
+    return String(fp) === now ? 'yes' : 'stale';
+  }
+  const t = one(row && row.thulaib_ok, row && row.thulaib_ok_fp);
+  const s = one(row && row.shiara_ok,  row && row.shiara_ok_fp);
+  return { thulaib: t, shiara: s,
+           both: t === 'yes' && s === 'yes',
+           stale: t === 'stale' || s === 'stale' };
+}
 function hwgApprovalText(row){
-  const t = !!(row && row.thulaib_ok), s = !!(row && row.shiara_ok);
-  if(t && s) return 'Approved by Thulaib and Shiara';
-  if(t) return 'Waiting on Shiara';
-  if(s) return 'Waiting on Thulaib';
-  return 'Waiting on Thulaib and Shiara';
+  const st = hwgApprovalState(row);
+  const t = st.thulaib === 'yes', s = st.shiara === 'yes';
+  let line = (t && s) ? 'Approved by Thulaib and Shiara'
+           : t ? 'Waiting on Shiara'
+           : s ? 'Waiting on Thulaib'
+           : 'Waiting on Thulaib and Shiara';
+  if(st.stale) line += '. The goals were rewritten after it was approved, so it needs approving again';
+  return line;
+}
+/* THULAIB, as the approver list holds it, read back as Thulaib. */
+function hwgTitleCase(n){
+  const s = String(n == null ? '' : n).trim().toLowerCase();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
+function hwgSuggestionHtml(row){
+  const body = (row && row.suggestion) ? String(row.suggestion).trim() : '';
+  if(!body) return '';
+  const by = hwgTitleCase(row.suggestion_by) || 'An approver';
+  const when = row.suggestion_at ? new Date(row.suggestion_at) : null;
+  const on = (when && !isNaN(when)) ? ' on ' + hwgDateLabel(when) : '';
+  return '<div class="hwg-sugg">' +
+           '<div class="hwg-sugg-h">Suggestion from ' + hwgEsc(by + on) + '</div>' +
+           '<div class="hwg-sugg-b">' + hwgEsc(body) + '</div>' +
+         '</div>';
 }
 function hwgWithApproval(html, row){
-  const done = !!(row && row.thulaib_ok && row.shiara_ok);
-  const line = '<p class="hwg-note hwg-approval' + (done ? ' hwg-yes' : '') + '">' + hwgApprovalText(row) + '</p>';
-  return String(html).replace(/<\/div>\s*$/, line + '</div>');
+  const st = hwgApprovalState(row);
+  const line = '<p class="hwg-note hwg-approval' + (st.both ? ' hwg-yes' : '') + '">' +
+               hwgEsc(hwgApprovalText(row)) + '</p>';
+  return String(html).replace(/<\/div>\s*$/, line + hwgSuggestionHtml(row) + '</div>');
+}
+/* The suggestion's own few lines of CSS sit here and not in P1, because P1 is crew output and is
+   judged exactly as the crew wrote it. */
+function hwgExtraCss(){
+  return '.hwg-sugg{margin:0 0 16px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);border-left:3px solid var(--accent);background:var(--bg)}' +
+         '.hwg-sugg-h{font-size:0.7rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-3);margin-bottom:6px}' +
+         '.hwg-sugg-b{font-size:0.86rem;color:var(--text-1);line-height:1.5;white-space:pre-wrap;overflow-wrap:break-word}';
 }
 
 /* ── THE RENDER ─────────────────────────────────────────────────────────── */
@@ -8706,7 +8772,7 @@ function hwgEnsureStyle(){
   const s = document.createElement('style');
   s.id = 'hwgStyle';
   /* HWG_THEME comes from the app seam: it points the panel's colour names at this app's own. */
-  s.textContent = (typeof HWG_THEME === 'string' ? HWG_THEME : '') + hwgCss();
+  s.textContent = (typeof HWG_THEME === 'string' ? HWG_THEME : '') + hwgCss() + hwgExtraCss();
   document.head.appendChild(s);
 }
 /* One listener for the whole page, never an oninput on each of the twelve fields, so a field
@@ -8802,7 +8868,7 @@ const HWG_AREA = 'graphic';
 const HWG_THEME = '.hwg-panel,.hwg-strip,.hwg-wrap{--card:var(--surface);--text-1:var(--text)}';
 function hwgWho(){ return currentUser ? currentUser.name : ''; }
 function hwgToast(msg){ toast(msg, 'error'); }
-function hwgIsWeekHead(){ return typeof isGraphicHead === 'function' && isGraphicHead(); }
+function hwgIsWeekHead(){ return hwgIsTopPair() || (typeof isGraphicHead === 'function' && isGraphicHead()); }
 /* Thulaib and Shiara, the two people the table in frame 6 of the storyboard is for. In this app
    role `head` is those two and nobody else (USERS, line 1479). The three SMM seats carry `smm`
    and do not see it: the table is about the heads reporting upward, not sideways. */

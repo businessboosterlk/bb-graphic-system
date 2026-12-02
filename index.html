@@ -4083,7 +4083,50 @@ async function showClientDetail(clientId, clientName){
     });
   }
 
-  document.getElementById('clientDetailProjects').innerHTML = qHTML + projHTML;
+  document.getElementById('clientDetailProjects').innerHTML = '<div id="gtClientBox"></div>' + qHTML + projHTML;
+  gtClientBox(clientId);
+}
+
+/* A CLIENT'S TASKS ON THE CLIENT'S OWN PAGE (Thulaib, 2 Dec 2026, L-GFX-CLIENT-TASKS). His words:
+   everyone needs to see whatever is on the task book per client. The client task board already held
+   them, but a person who opened a client here saw the plan and the projects and no tasks. This box is
+   read only: the same rows, the same gate (gtCanSee: the heads, Farhath and the SMM seats, never a
+   designer) and the same rule for payment tasks, which go to role head alone with the held back count
+   printed. Moves stay on the board, so there is still one place a task changes. */
+async function gtClientBox(clientId){
+  const box = document.getElementById('gtClientBox');
+  if(!box || !gtCanSee()) return;
+  box.innerHTML = '<div class="panel" style="margin-bottom:20px"><h3 style="color:var(--accent);font-weight:700;margin-bottom:8px">CLIENT TASKS</h3><div style="color:var(--text-3);font-size:0.82rem">Reading the task book</div></div>';
+  let rows = null;
+  try{
+    const r = await sbGet('tasks', '?select=' + GT_COLS + '&client_id=eq.' + encodeURIComponent(clientId) + '&cancelled_at=is.null&done=not.is.true&order=due.asc.nullslast,id.asc&limit=1000');
+    if(Array.isArray(r)) rows = r;
+  }catch(e){ console.error('[gt] client box', e); }
+  const now = document.getElementById('gtClientBox');
+  if(!now) return;                               /* the person moved on while it read */
+  if(rows === null){
+    now.innerHTML = '<div class="panel" style="margin-bottom:20px"><h3 style="color:var(--accent);font-weight:700;margin-bottom:8px">CLIENT TASKS</h3><div style="color:var(--text-2);font-size:0.85rem">The task book could not be read just now. <button class="btn btn-sm" onclick="gtClientBox(' + Number(clientId) + ')">Try again</button></div></div>';
+    return;
+  }
+  const held = gtMoneySeen() ? 0 : rows.filter(gtHasMoney).length;
+  const seen = gtMoneySeen() ? rows : rows.filter(function(t){ return !gtHasMoney(t); });
+  const list = seen.map(gtRow);
+  const late = list.filter(function(r){ return r.late; }).length;
+  let h = '<div class="panel" style="margin-bottom:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">'
+    + '<h3 style="color:var(--accent);font-weight:700;margin:0">CLIENT TASKS <span style="color:var(--text-2);font-weight:600">' + list.length + ' open' + (late ? ', ' + late + ' late' : '') + '</span></h3>'
+    + '<button class="btn btn-sm" onclick="gtClientOpenBoard(' + Number(clientId) + ')">Open on the task board</button></div>';
+  if(!list.length) h += '<div style="color:var(--text-3);font-size:0.85rem">No open tasks on this client.</div>';
+  list.forEach(function(r){
+    h += '<div class="work-item" style="cursor:default"><div class="work-item-info"><div class="work-item-title">' + esc(r.title) + '</div>'
+      + '<div class="work-item-sub">' + esc(r.owner) + ' &middot; <span style="' + (r.late ? 'color:var(--red);font-weight:600' : '') + '">' + esc(r.dueWords) + '</span>' + (r.stage === 'stuck' ? ' &middot; Stuck' : '') + '</div></div>'
+      + (r.priority ? '<span class="badge badge-priority-' + esc(r.priority) + '">' + esc(r.priority) + '</span>' : '') + '</div>';
+  });
+  if(held) h += '<div style="color:var(--text-3);font-size:0.78rem;margin-top:8px">' + held + ' payment task' + (held === 1 ? ' is' : 's are') + ' not shown here.</div>';
+  now.innerHTML = h + '</div>';
+}
+function gtClientOpenBoard(clientId){
+  GT.q = ''; GT.who = ''; GT.client = String(clientId);
+  navigateTo('gtasks');
 }
 
 function closeClientDetail(){

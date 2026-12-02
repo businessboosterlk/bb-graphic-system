@@ -2072,3 +2072,13 @@ and a carousel slot behaves as one picture, exactly as before. Deploy and migrat
 **Left alone, pre-existing.** The selftest line "No full-screen element is unknown to the freeze layer" fails at phone widths on HEAD too, because stacked toasts make `#toastWrap` taller than the screen; it is a false alarm of the test, not a trapped screen. clipAudit also reads "SIDEWAYS by 10px" on the Weekly Plan right after a sheet has closed at 768 and 1440 (HEAD does the same; gone on a second visit).
 Selftest at 375: 245 checks, 244 pass, the one failure is the toast line above (HEAD: 204 total, same one failure). Checks added: 41 under "Farhath, 18 Nov 2026".
 **Lesson.** A fix proven from the card is not proven from inside the sheet: press the same button from the empty state and from the filled one.
+
+## L-GFX-081 · A client's tasks were on the task board only, never on the client's own page · 2026-12-02
+
+**What happened.** Thulaib: Nirvana sees no tasks on the task book per client, and everyone must see them. The client task board was sound (140 open client tasks for the heads and SMM seats), but a person who opened a client from Clients saw the quarter plan and the projects and no tasks at all.
+
+**Rule.** `gtClientBox(clientId)` draws a read only CLIENT TASKS panel at the top of the client page, called from `showClientDetail`. It keeps the board's own three rules: the gate is `gtCanSee()` (never a designer), payment tasks go to role `head` alone with the held back count printed, and nothing is moved here, so the board stays the one place a task changes. `gtClientOpenBoard` jumps to the board filtered to that client. A failed read says so and offers a retry; it never shows an empty list as if there were no tasks.
+
+**Lesson.** "It is on another page" is not "they can see it". When someone says a thing is missing, open the screen they would open first.
+
+**Proof, seen 2 Dec, writes held back.** CHERRY KITCHEN has 17 open in the database, 2 of them payment tasks. NIRVANA (smm) and FARHATH (graphic_head), 1440 and 390 wide: 15 rows, "15 open, 7 late", the 2 payment tasks counted and not shown, the jump lands on the board with that client chosen, no page errors, no sideways scroll. SUHANA (designer): no panel.

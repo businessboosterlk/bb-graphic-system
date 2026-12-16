@@ -557,6 +557,38 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .pi-label{font-size:0.88rem;font-weight:600;color:var(--text-2)}
 .pi-sub{font-size:0.74rem;color:var(--text-3);line-height:1.4}
 .pi-breaks{font-size:0.68rem;color:var(--text-3);opacity:0.72;line-height:1.4}
+/* @@BB_PILLAR_ANSWER_CSS_BEGIN@@ DONE OR NOT DONE, WITH THE REASON (Thulaib, 16 Dec 2026).
+   One source: ~/bb-systems/pillar-answer/parts/control.css, cast by install.py. Never edit here. */
+.bbpa{margin-top:9px;min-width:0}
+.bbpa-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bbpa-b{font:700 12px/1 'Poppins',sans-serif;min-height:36px;padding:0 14px;border-radius:9px;background:transparent;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.bbpa-yes{border:1.5px solid #15803d}.bbpa-no{border:1.5px solid #c81e1e}
+.bbpa-yes[aria-pressed="true"]{background:#15803d;color:#fff}
+.bbpa-no[aria-pressed="true"]{background:#c81e1e;color:#fff}
+.bbpa-b:focus-visible,.bbpa-s:focus-visible,.bbpa-l:focus-visible,.bbpa-t:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.bbpa-at{font-size:11px;font-weight:600;color:var(--text)}
+.bbpa-ask{margin-top:10px}
+.bbpa-ask label{display:block;font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px;cursor:default;text-decoration:none}
+.bbpa-t{display:block;width:100%;box-sizing:border-box;min-height:64px;padding:10px 12px;border-radius:9px;border:1.5px solid #c81e1e;background:var(--bg);color:var(--text);font:500 13px/1.45 'Poppins',sans-serif;resize:vertical}
+.bbpa-t::placeholder{color:var(--text);opacity:.62}
+.bbpa-acts{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.bbpa-s{font:700 12px/1 'Poppins',sans-serif;min-height:36px;padding:0 14px;border-radius:9px;border:0;background:var(--text);color:var(--bg);cursor:pointer}
+.bbpa-l{font:600 12px/1 'Poppins',sans-serif;min-height:36px;padding:0 8px;border:0;background:none;color:var(--text);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bbpa-err{font-size:12px;font-weight:600;color:var(--text);margin-top:6px}
+.bbpa-why{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;line-height:1.5;color:var(--text)}
+.bbpa-why span{min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.bbpa-why .bbpa-l{flex-shrink:0;min-height:28px}
+.bbpa-tag{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:7px;font-size:11px;font-weight:700;color:var(--text);border:1px solid var(--text-3,var(--text2))}
+.bbpa-tag.yes{background:#15803d;border-color:#15803d;color:#fff}.bbpa-tag.no{background:#c81e1e;border-color:#c81e1e;color:#fff}
+.bbpa-is-yes{background:rgba(21,128,61,.13)!important}
+.bbpa-is-no{background:rgba(200,30,30,.15)!important}
+/* The apps' own greys fall to 1.4:1 on the tints (measured 16 Dec 2026), so an answered row's words take the full text colour. */
+.bbpa-is-yes,.bbpa-is-no{opacity:1!important}
+:is(.bbpa-is-yes,.bbpa-is-no) :is(.ptime,.plabel,.psub,.pi-time,.pi-label,.pi-sub,.pi-breaks),.up-card:is(.bbpa-is-yes,.bbpa-is-no)>div:not(.bbpa),.up-card:is(.bbpa-is-yes,.bbpa-is-no)>div:not(.bbpa) span{color:var(--text)!important;opacity:1!important}
+@media (max-width:768px),(pointer:coarse){.bbpa-b,.bbpa-s,.bbpa-l{min-height:44px}.bbpa-why .bbpa-l{min-height:44px;margin-top:-10px}.bbpa-b{flex:1 1 110px}.bbpa-t{font-size:16px}}
+/* @@BB_PILLAR_ANSWER_CSS_END@@ */
+.pillar-item.bb-head-row{align-items:flex-start;display:block;padding:12px 10px;margin:0 -10px}
+.bb-head-row .pi-text{display:flex;flex-direction:column;gap:3px}
 .pillar-progress{margin-top:12px}
 
 /* ═══════════════ TABLE ═══════════════ */
@@ -2231,12 +2263,14 @@ function renderDashboard(){
 
 /* Farhath's seven, on the dashboard he lands on. Ticks write to the same
    `pillars` rows as the Pillars page, so the two can never disagree. */
-async function renderHeadPillars(){
+async function renderHeadPillars(held){
   const el = document.getElementById('dashHeadPillars');
   if(!el) return;
   if(!isGraphicHead()){ el.innerHTML=''; return; }
   const who = currentUser.name, today = todayStr();
-  const pst = await pillarState(who);
+  const pst = held || await pillarState(who);
+  HEAD_DAY[who] = pst;
+  const reds = bbPillar.redCount(pst, HEAD_PILLARS), box = bbPillar.hold();
   const done = HEAD_PILLARS.filter(i=>pillarOn(pst,i)).length;
   const pct = Math.round(done/HEAD_PILLARS.length*100);
   el.innerHTML =
@@ -2244,11 +2278,11 @@ async function renderHeadPillars(){
     + '<h3 style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">'
     +   '<span>Your day as Graphic Head</span>'
     +   '<span style="font-size:0.72rem;font-weight:800;color:'+(done===HEAD_PILLARS.length?'var(--green)':'var(--text-3)')+'">'
-    +     done+' of '+HEAD_PILLARS.length+' done</span></h3>'
+    +     done+' of '+HEAD_PILLARS.length+' done'+(reds?', '+reds+' not done':'')+'</span></h3>'
     + '<div class="pillar-progress mb-3"><div class="progress-bar"><div class="progress-fill" style="width:'+pct+'%;background:'+(done===HEAD_PILLARS.length?'var(--green)':'var(--accent)')+'"></div></div></div>'
-    + HEAD_PILLARS.map((item,i)=>pillarRowHtml('hp_'+i, item, pillarOn(pst,item),
-        'togglePillar(\''+who+'\',\''+item.key+'\',this.checked);setTimeout(renderHeadPillars,400)')).join('')
+    + HEAD_PILLARS.map(item=>headRowHtml(who, item, pst)).join('')
     + '</div>';
+  bbPillar.restore(box);
 }
 
 function emptyHTML(msg,sub=''){
@@ -4231,7 +4265,7 @@ const HEAD_PILLARS = [
    words still reads as ticked this afternoon. A tick only ever WRITES the key. */
 function pillarOn(state, item){
   if(!state) return false;
-  if(state[item.key]===true) return true;
+  if(item.key in state) return state[item.key]===true;   /* an answer under the key beats the old words */
   return !!(item.was && state[item.was]===true);
 }
 function pillarRowHtml(domId, item, on, onchange){
@@ -4243,6 +4277,149 @@ function pillarRowHtml(domId, item, on, onchange){
        +   (item.sub?'<span class="pi-sub">'+esc(item.sub)+'</span>':'')
        +   (item.breaks?'<span class="pi-breaks">If skipped: '+esc(item.breaks)+'</span>':'')
        + '</label></div>';
+}
+/* @@BB_PILLAR_ANSWER_JS_BEGIN@@ DONE OR NOT DONE, WITH THE REASON (Thulaib, 16 Dec 2026).
+   "If they click red, another option will come saying why it has not been done."
+   One source: ~/bb-systems/pillar-answer/parts/control.js, cast by install.py. Never edit here.
+   The record keeps its shape: state[key] === true is done, exactly as every server count reads
+   it. A red is state[key] === false plus state.pillar_no[key] = {why, at}. Red saves at the tap
+   with an empty reason, so a person called away never loses it and the gap shows. */
+var bbPillar = (function () {
+  var draft = {}, editing = {}, err = {}, wantFocus = null, chain = Promise.resolve(), pending = 0, seam = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function idOf(seat, key) { return 'bbpa_' + seat + '_' + key; }
+  function clock() { var d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function red(state, key) { var n = state && state.pillar_no && state.pillar_no[key]; return (n && state[key] !== true) ? n : null; }
+  function redCount(state, items) { return items.filter(function (it) { return !!red(state, it.key); }).length; }
+  function apply(state, key, ans, why) {
+    var n = Object.assign({}, state || {}), at = Object.assign({}, n.pillar_at || {}), no = Object.assign({}, n.pillar_no || {});
+    n[key] = ans === 'yes';
+    if (ans === 'yes') at[key] = clock(); else delete at[key];
+    if (ans === 'no') no[key] = { why: why || '', at: (no[key] && no[key].at) || clock() }; else delete no[key];
+    n.pillar_at = at; n.pillar_no = no;
+    return n;
+  }
+  /* put ONE key back as it was, so a refused save never undoes a neighbour */
+  function undo(now, before, key) {
+    var n = Object.assign({}, now || {});
+    if (before && key in before) n[key] = before[key]; else delete n[key];
+    ['pillar_at', 'pillar_no'].forEach(function (b) {
+      var bag = Object.assign({}, n[b] || {}), was = before && before[b];
+      if (was && key in was) bag[key] = was[key]; else delete bag[key];
+      n[b] = bag;
+    });
+    return n;
+  }
+  /* What the screen shows, in one string, whatever order the keys came back in. */
+  function sig(v) { return v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(function (k) { return k + ':' + sig(v[k]); }).join() + '}' : JSON.stringify(v); }
+  /* Saves queue one behind the other, each reading the row FRESH and changing one key. */
+  function answer(seat, key, ans, why) {
+    if (!seam || !seam.can(seat)) return Promise.resolve(false);
+    var before = seam.get(seat) || {};
+    seam.set(seat, apply(before, key, ans, why)); seam.paint(); pending++; var shown = sig(seam.get(seat));
+    var job = chain.then(async function () {
+      var ok = false;
+      try {
+        var next = apply(await seam.read(seat), key, ans, why);
+        await seam.save(seat, next);
+        if (pending === 1) seam.set(seat, next);
+        ok = true;
+      } catch (e) {
+        seam.set(seat, undo(seam.get(seat), before, key));
+        seam.fail(e);
+      }
+      pending--; return ok;
+    });
+    chain = job.catch(function () {});
+    /* Repaint after the save ONLY when something changed. A repaint swaps the buttons, and one that
+       lands between finger down and finger up loses the next quick tap. */
+    return job.then(function (ok) { if (!ok || (pending === 0 && sig(seam.get(seat)) !== shown)) seam.paint(); return ok; });
+  }
+  function rowClass(state, key, on) { return on ? ' bbpa-is-yes' : (red(state, key) ? ' bbpa-is-no' : ''); }
+  function html(seat, key, label, state, on, mine) {
+    var no = on ? null : red(state, key), id = idOf(seat, key), at = on && state && state.pillar_at && state.pillar_at[key];
+    if (!mine) {
+      return '<div class="bbpa"><div class="bbpa-row"><span class="bbpa-tag' + (on ? ' yes' : no ? ' no' : '') + '">' + (on ? 'Done' : no ? 'Not done' : 'No answer yet') + '</span>'
+        + (at ? '<span class="bbpa-at">' + esc(at) + '</span>' : '') + '</div>'
+        + (no ? '<div class="bbpa-why"><span>' + (no.why ? '<b>Why:</b> ' + esc(no.why) : 'No reason given yet') + '</span></div>' : '') + '</div>';
+    }
+    var ask = no && (!no.why || editing[id]);
+    function b(act, cls, words, extra) { return '<button type="button" class="' + cls + '" data-bbpa-act="' + act + '"' + (extra || '') + '>' + words + '</button>'; }
+    return '<div class="bbpa" data-bbpa-seat="' + esc(seat) + '" data-bbpa-key="' + esc(key) + '">'
+      + '<div class="bbpa-row" role="group" aria-label="' + esc(label) + '">'
+      + b('yes', 'bbpa-b bbpa-yes', 'Done', ' aria-pressed="' + !!on + '"') + b('no', 'bbpa-b bbpa-no', 'Not done', ' aria-pressed="' + !!no + '"')
+      + (at ? '<span class="bbpa-at">' + esc(at) + '</span>' : '') + '</div>'
+      + (ask ? '<div class="bbpa-ask"><label for="' + id + '">Why was it not done?</label>'
+          + '<textarea class="bbpa-t" id="' + id + '" rows="2" maxlength="400" placeholder="Write the cause here">' + esc(id in draft ? draft[id] : no.why) + '</textarea>'
+          + (err[id] ? '<div class="bbpa-err" role="alert">Write the reason first</div>' : '')
+          + '<div class="bbpa-acts">' + b('save', 'bbpa-s', 'Save reason') + b('clear', 'bbpa-l', 'Clear') + '</div></div>' : '')
+      + (no && !ask ? '<div class="bbpa-why"><span><b>Why:</b> ' + esc(no.why) + '</span>' + b('edit', 'bbpa-l', 'Edit') + '</div>' : '')
+      + '</div>';
+  }
+  /* A redraw throws the box away. hold() before it and restore() after keep the caret in place. */
+  function hold() { var a = document.activeElement; return (a && a.classList && a.classList.contains('bbpa-t')) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null; }
+  function restore(h) {
+    var id = wantFocus || (h && h.id); if (!id) return;
+    var el = document.getElementById(id); if (!el) return;
+    wantFocus = null; el.focus({ preventScroll: true });
+    try { if (h && h.id === id) el.setSelectionRange(h.s, h.e); else el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  }
+  function forget(id) { delete draft[id]; delete editing[id]; delete err[id]; }
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t || !t.classList || !t.classList.contains('bbpa-t')) return;
+    draft[t.id] = t.value;
+    if (err[t.id] && t.value.trim()) { delete err[t.id]; var m = t.parentNode.querySelector('.bbpa-err'); if (m) m.remove(); }
+  });
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-bbpa-act]'); if (!btn || !seam) return;
+    var box = btn.closest('.bbpa'), seat = box.dataset.bbpaSeat, key = box.dataset.bbpaKey, act = btn.dataset.bbpaAct, id = idOf(seat, key);
+    if (act === 'yes') { var was = btn.getAttribute('aria-pressed') === 'true'; forget(id); answer(seat, key, was ? '' : 'yes'); }
+    else if (act === 'no') {
+      wantFocus = id;
+      if (btn.getAttribute('aria-pressed') === 'true') { editing[id] = true; seam.paint(); } else answer(seat, key, 'no', '');
+    }
+    else if (act === 'edit') { editing[id] = true; wantFocus = id; seam.paint(); }
+    else if (act === 'clear') { forget(id); answer(seat, key, ''); }
+    else if (act === 'save') {
+      var el = document.getElementById(id), why = (el ? el.value : draft[id] || '').trim();
+      if (!why) { err[id] = true; wantFocus = id; seam.paint(); return; }
+      draft[id] = why; delete err[id]; delete editing[id];
+      answer(seat, key, 'no', why).then(function (ok) { if (ok) { if (draft[id] === why) delete draft[id]; } else { editing[id] = true; seam.paint(); } });
+    }
+  });
+  return { use: function (s) { seam = s; }, answer: answer, html: html, rowClass: rowClass, red: red, redCount: redCount, hold: hold, restore: restore,
+    doneKeys: function (s) { return Object.keys(s || {}).filter(function (k) { return s[k] === true; }); } };
+})();
+/* @@BB_PILLAR_ANSWER_JS_END@@ */
+/* A HEAD ANSWERS Done or Not done on each pillar and a Not done asks why (16 Dec 2026).
+   Only the owner answers: for anybody else the row is read only, because the reason is
+   that person's own words. Designers keep their plain checklist. */
+const HEAD_DAY = {};
+function headRowHtml(who, item, state){
+  const on = pillarOn(state,item), mine = !!currentUser && currentUser.name===who;
+  return '<div class="pillar-item bb-head-row'+bbPillar.rowClass(state,item.key,on)+'" data-pillar-row="'+item.key+'"><div class="pi-text"><span class="pi-head">'
+       +   '<span class="pi-time">'+esc(item.time)+'</span><span class="pi-label">'+esc(item.label)+'</span></span>'
+       +   '<span class="pi-sub">'+esc(item.sub)+'</span><span class="pi-breaks">If skipped: '+esc(item.breaks)+'</span></div>'
+       + bbPillar.html(who, item.key, item.label, state, on, mine)+'</div>';
+}
+bbPillar.use({
+  can: who => !!currentUser && currentUser.name===who,
+  get: who => HEAD_DAY[who], set: (who,s) => { HEAD_DAY[who]=s; },
+  read: who => pillarStateFresh(who),
+  save: async (who,s) => { if(!await pillarSaveDay(who,s)) throw new Error('daily_pillar_state was refused'); },
+  paint: () => {
+    const who = currentUser.name;
+    if(document.getElementById('dashHeadPillars')) renderHeadPillars(HEAD_DAY[who]);
+    const card = document.getElementById('headCard_'+who);
+    if(card){ const box = bbPillar.hold(); card.outerHTML = headCardHtml(who, HEAD_DAY[who]); bbPillar.restore(box); }
+  },
+  fail: () => toast('That answer did not save. Check your connection and try again','error')
+});
+function headCardHtml(who, pst){
+  const n = HEAD_PILLARS.filter(it=>pillarOn(pst,it)).length, reds = bbPillar.redCount(pst,HEAD_PILLARS), pct = Math.round(n/HEAD_PILLARS.length*100);
+  return `<div class="pillar-card" id="headCard_${who}"><h4>${who}'s Daily Pillars <span style="font-size:0.66rem;font-weight:800;color:var(--accent);letter-spacing:0.06em">GRAPHIC HEAD</span></h4>`
+    + `<div class="pillar-progress mb-3"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:var(--green)"></div></div><div class="progress-label"><span>${n} of ${HEAD_PILLARS.length} done${reds?', '+reds+' not done':''}</span><span>${pct}%</span></div></div>`
+    + HEAD_PILLARS.map(it=>headRowHtml(who,it,pst)).join('') + '</div>';
 }
 /* Which list a person gets. A head's own row shows the head list; every
    designer's row shows the designer list, including when a head is looking at
@@ -4267,8 +4444,8 @@ async function renderPillars(){
     const pst = await pillarState(who);
 
     const items = pillarsFor(who);
-    const isHeadRow = items===HEAD_PILLARS;
-    html += `<div class="pillar-card"><h4>${who}'s Daily Pillars${isHeadRow?' <span style="font-size:0.66rem;font-weight:800;color:var(--accent);letter-spacing:0.06em">GRAPHIC HEAD</span>':''}</h4>`;
+    if(items===HEAD_PILLARS){ HEAD_DAY[who] = pst; html += headCardHtml(who, pst); continue; }
+    html += `<div class="pillar-card"><h4>${who}'s Daily Pillars</h4>`;
     const checkedCount = items.filter(it=>pillarOn(pst,it)).length;
     const pct = Math.round(checkedCount/items.length*100);
     html += `<div class="pillar-progress mb-3"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:var(--green)"></div></div><div class="progress-label"><span>${checkedCount}/${items.length}</span><span>${pct}%</span></div></div>`;
@@ -4279,7 +4456,9 @@ async function renderPillars(){
     });
     html += '</div>';
   }
+  const box = bbPillar.hold();
   container.innerHTML = html;
+  bbPillar.restore(box);
 }
 
 /* DAILY PILLARS live in `daily_pillar_state`, the table the Video and SMM
@@ -4296,17 +4475,27 @@ async function pillarState(who){
 /* A TICK WRITES THE KEY, never the label. The old label text already in the
    row is left exactly as it is: it is that day's own report and deleting it
    would be this file erasing history to make its own count tidy. */
-async function togglePillar(who, key, done){
-  const today = todayStr();
-  const state = await pillarState(who);
-  state[key] = !!done;
+/* A FAILED READ IS NOT AN EMPTY DAY. pillarState answers {} both for a day with no row
+   and for a read that failed, so a save built on it could wipe the day. This one throws. */
+async function pillarStateFresh(who){
+  const r = await sbGet('daily_pillar_state','?user_name=eq.'+encodeURIComponent(who)+'&pillar_date=eq.'+todayStr()+'&select=state');
+  if(!Array.isArray(r)) throw new Error('daily_pillar_state could not be read');
+  return (r[0] && r[0].state && typeof r[0].state==='object') ? r[0].state : {};
+}
+async function pillarSaveDay(who, state){
   const ok = await sbUpsert('daily_pillar_state',
-    { user_name: who, pillar_date: today, state, updated_at: new Date().toISOString() },
+    { user_name: who, pillar_date: todayStr(), state, updated_at: new Date().toISOString() },
     'user_name,pillar_date');
-  if(!ok){ toast('That tick did not save. Check your connection and try again','error'); return false; }
+  if(!ok) return false;
   /* Mirror the done list into the Command Centre's `pillars` table, exactly as
      the Video System does, so the CC Team page shows the right count. */
-  try{ await sbUpsert('pillars',{ who, done_ids: JSON.stringify(Object.keys(state).filter(k=>state[k])), updated_at: new Date().toISOString() },'who'); }catch(e){}
+  try{ await sbUpsert('pillars',{ who, done_ids: JSON.stringify(bbPillar.doneKeys(state)), updated_at: new Date().toISOString() },'who'); }catch(e){}
+  return true;
+}
+async function togglePillar(who, key, done){
+  const state = await pillarState(who);
+  state[key] = !!done;
+  if(!await pillarSaveDay(who, state)){ toast('That tick did not save. Check your connection and try again','error'); return false; }
   return true;
 }
 

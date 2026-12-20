@@ -2046,6 +2046,7 @@ const CLIENT_LIST_COLS = 'id,name,package,industry,health,monthly_posts';
    still add up, so the board fetches each one lazily as a card scrolls in. */
 const PROJ_LIST_COLS = 'id,title,client_id,client_name,assigned_designer,assigned_designer_id,current_stage,priority,deadline,brief_notes,drive_link,dimensions,type,target_month,target_year,is_archived,created_by,created_at,updated_at,plan_task_id';
 let IMG_IDS = new Set();   // ids of projects that HAVE an image
+let GFX_IMG_LOADED = false; // true once IMG_IDS has been read; until then no slot is called empty (20 Dec 2026)
 const IMG_CACHE = {};      // id → image_url, filled on demand
 
 /* L-GFX-008 — this used to be one Promise.all. That is all-or-nothing: a single
@@ -2090,8 +2091,8 @@ async function loadAll(){
   projects     = take(res[0], 'projects', projects);
   clients      = take(res[1], 'clients',  clients);
   stageHistory = take(res[2], 'history',  stageHistory);
-  if(res[3].status==='fulfilled' && Array.isArray(res[3].value))
-    IMG_IDS = new Set(res[3].value.map(x=>x.id));
+  if(res[3].status==='fulfilled' && Array.isArray(res[3].value)){
+    IMG_IDS = new Set(res[3].value.map(x=>x.id)); GFX_IMG_LOADED = true; }
   else { failed.push('images'); console.error('loadAll [images]', res[3].reason || res[3].value); }
 
   if(failed.length) toast('Could not refresh '+failed.join(', ')+'. Showing last known data.','error');
@@ -2207,7 +2208,17 @@ function renderDashboard(){
   const thisYear = now.getFullYear();
   const active = scopedProjects(projects.filter(p=>!p.is_archived && dashCounted(p)));
   const inProgress = active.filter(p=>p.current_stage==='in_progress');
-  const pendingReview = active.filter(p=>['head_review','sent_to_client'].includes(p.current_stage));
+  /* WAITING FOR UPLOAD IS NOT WAITING FOR REVIEW (Thulaib, 20 Dec 2026: "The pipeline review count on the
+     dashboard shouldn't include the count of the designs that has to be uploaded. The pending review has
+     to be made 0"). Ticking a weekly task moves its empty slots to Head Review (sent on the WhatsApp
+     group), but with no picture in the slot there is nothing for a head to review yet. slotState calls
+     that 'sent', the same word the Approved Posts wall uses, so the two pages can never disagree.
+     Measured 20 Dec: 195 of 195 Head Review slots since 18 Nov had no picture. Display only: the stage
+     underneath is untouched, so decision 98, the stars and the alerts are not involved. */
+  /* If the picture list has never loaded, every slot would look empty and the card would read a false 0,
+     so the old count stands until it loads (the page already says it could not refresh images). */
+  const awaitingUpload = p => GFX_IMG_LOADED && ['head_review','sent_to_client'].includes(p.current_stage) && slotState(p)==='sent';
+  const pendingReview = active.filter(p=>['head_review','sent_to_client'].includes(p.current_stage) && !awaitingUpload(p));
   const completedMonth = scopedProjects(projects.filter(dashCounted)).filter(p=>p.current_stage==='approved' && p.completed_at && new Date(p.completed_at).getMonth()+1===thisMonth && new Date(p.completed_at).getFullYear()===thisYear);
   const overdue = active.filter(isOverdue);
 
@@ -2229,7 +2240,7 @@ function renderDashboard(){
   // Pipeline strip
   const stageCounts = {};
   STAGES.forEach(s=>stageCounts[s]=0);
-  active.forEach(p=>{ if(stageCounts[p.current_stage]!==undefined) stageCounts[p.current_stage]++; });
+  active.forEach(p=>{ if(stageCounts[p.current_stage]!==undefined && !awaitingUpload(p)) stageCounts[p.current_stage]++; });
   document.getElementById('dashPipeline').innerHTML = STAGES.map(s=>
     `<div class="pipe-stage" onclick="navigateTo('pipeline')"><div class="pipe-name">${STAGE_LABELS[s]}</div><div class="pipe-count">${stageCounts[s]}</div></div>`
   ).join('');
@@ -4972,6 +4983,7 @@ function wpGetFiltered(){
    parsing a number back out of a sentence. The unit here is DESIGNS, and
    `jobs` is the number of tasks, because a brochure counting 1 and a set of 12
    stories are not the same amount of work to line up. */
+function wpDesignsOf(t){ return (t && t.task_type==='revision') ? 0 : Math.max(1, (t && t.design_count)||1); }
 function wpStats(list, rowNames){
   const blank=()=>({plan:0,done:0,jobs:0,jobsDone:0,open:0,behind:0});
   const today=new Date(); today.setHours(0,0,0,0);
@@ -4983,8 +4995,13 @@ function wpStats(list, rowNames){
     const who=t.assigned_to||'__unassigned';
     if(!per[who]) per[who]=blank();
     /* A task with no count is still one job and one thing to finish, so it
-       never disappears from the planned figure. */
-    const n=Math.max(1, t.design_count||1);
+       never disappears from the planned figure.
+       POST REVISION IS NOT A NEW DESIGN (Thulaib, 20 Dec 2026: "The weekly plan's total shouldn't
+       include the count of post revision"). A revision task adds 0 designs to every planned and done
+       figure, the cells, the day row, the week column and the footer alike, because they all read
+       this one function. It is still a job with a tick, so it stays in jobs, open and behind: a
+       revision left undone on a past day still shows as behind. wpDesignsOf is the ONE rule. */
+    const n=wpDesignsOf(t);
     const fin=(t.status==='done');
     const dd=new Date(wpWeekStart); dd.setDate(dd.getDate()+d-1); dd.setHours(0,0,0,0);
     [day[d], per[who]].forEach(S=>{
@@ -5056,13 +5073,13 @@ function wpRender(){
     const ts = filtered.filter(t=>t.day_of_week===dayNum && (who===null ? !t.assigned_to : t.assigned_to===who));
     if(!ts.length) return '<td class="wp-cell"><div class="wp-cell-empty">&mdash;</div></td>';
     let plan=0, done=0, open=0;
-    ts.forEach(t=>{ const n=Math.max(1,t.design_count||1); plan+=n; if(t.status==='done') done+=n; else open++; });
+    ts.forEach(t=>{ const n=wpDesignsOf(t); plan+=n; if(t.status==='done') done+=n; else open++; });
     const state = cellState(open, dayNum);
     return '<td class="wp-cell has '+state+'">'
       + ts.map(t=>wpRenderItem(t)).join('')
       + '<div class="wp-cell-foot">'
       +   '<span class="wp-pill '+state+'">'+STATE_LABEL[state]+'</span>'
-      +   '<span class="wp-count'+(done>=plan?' full':'')+'">'+done+'/'+plan+'</span>'
+      +   (plan ? '<span class="wp-count'+(done>=plan?' full':'')+'">'+done+'/'+plan+'</span>' : '')   /* a revision-only cell has no designs to count */
       + '</div></td>';
   };
 
@@ -5210,7 +5227,7 @@ function wpRenderSummary(){
       box('a','Not started','Briefed. Nobody has begun designing.', wpByClient(live.filter(p=>WP_NOT_STARTED.includes(p.current_stage))),'Nothing sitting in Brief')
     + box('c','In our hands','Being designed or revised by our team right now.', wpByClient(live.filter(p=>WP_OUR_HANDS.includes(p.current_stage))),'Nothing being worked on')
     + box('d','Waiting on others','With a reviewer or the client. Nobody is designing these.', wpByClient(live.filter(p=>WP_WAITING.includes(p.current_stage))),'Nothing waiting')
-    + box('b','Planned this week','Designs on the plan above, per client.', wpByClient((wpGetFiltered()||[]).flatMap(t=>Array(Math.max(1,t.design_count||1)).fill({client_name:t.client_name}))),'Nothing planned yet');
+    + box('b','Planned this week','Designs on the plan above, per client.', wpByClient((wpGetFiltered()||[]).flatMap(t=>Array(wpDesignsOf(t)).fill({client_name:t.client_name}))),'Nothing planned yet');
 }
 
 let _wpCarry=[], _wpCarryKey=null;
@@ -7662,6 +7679,16 @@ async function runSelfTest(opts){
       wpWeekStart = new Date(Date.now()+14*864e5);  /* a week that has not happened */
       ok('Weekly Plan: nothing in a future week is behind', wpStats(fx,['A','B']).week.behind===0,
          'a plan for next week must never read as late');
+      /* Thulaib, 20 Dec 2026: a Post Revision adds nothing to the totals, but an undone one is still behind. */
+      wpWeekStart = new Date(2020,0,6);
+      const fxR = fx.concat([{day_of_week:2, assigned_to:'B', task_type:'revision', design_count:4, status:'planned'},
+                             {day_of_week:4, assigned_to:'A', task_type:'revision', design_count:2, status:'done'}]);
+      const SR = wpStats(fxR, ['A','B']);
+      ok('Weekly Plan: a Post Revision adds 0 to the planned and done totals',
+         SR.week.plan===15 && SR.week.done===7 && SR.day[2].plan===S.day[2].plan && SR.per.B.plan===S.per.B.plan,
+         'week '+SR.week.plan+'/15, done '+SR.week.done+'/7, Tue '+SR.day[2].plan+', B '+SR.per.B.plan);
+      ok('Weekly Plan: an undone Post Revision is still a job and still behind',
+         SR.week.jobs===7 && SR.week.behind===4, 'jobs '+SR.week.jobs+'/7, behind '+SR.week.behind+'/4');
       wpWeekStart = savedWS;
     }
 

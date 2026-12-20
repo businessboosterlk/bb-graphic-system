@@ -2,7 +2,7 @@
 Kind: system
 Live: https://businessboosterlk.github.io/bb-graphic-system/
 Live commit: a84f09b
-Last verified: 2026-11-18, GRAPHIC PIPELINE 2 (Farhath's three changes) and GRAPHIC COUNTERS 1 (dashboard from today), merged, not yet pushed
+Last verified: 2026-12-20, GRAPHIC COUNTS 1 (Post Revision out of the weekly totals, upload-waiting slots out of Pending Review), revision-and-review.check.mjs 40 of 40
 
 Checked by `python3 ~/bb-systems/qa/recipe-check.py <this folder>`. A fresh chat rebuilds from this file
 alone. Anything that lives only in a chat is lost: write it here or it did not happen.
@@ -50,6 +50,14 @@ The dashboard cut-off has its own standing check, writes faked, safe to run any 
 ```bash
 node dash-count-from.check.mjs http://localhost:8761/index.html <main-url>
 ```
+NOTE 20 Dec 2026: dash-count-from.check.mjs was never committed (it sits only in the main checkout) and its November
+dates have drifted: on 20 Dec it fails 6 of 62 on the live build itself (Completed this month, Overdue). Its two
+Pending Review and Head Review lines now read 0 by design, because its planted Head Review row has no picture.
+
+The 20 Dec counts have their own check, writes faked, proven both ways (the old url must give the old numbers):
+```bash
+node revision-and-review.check.mjs http://127.0.0.1:8861/index.html https://businessboosterlk.github.io/bb-graphic-system/index.html
+```
 
 ## 5. Deliver or deploy
 ```bash
@@ -75,6 +83,8 @@ time, or the team's phones keep serving the old build.
 - Add Task has a Target Month that follows the Deadline month until touched; slots are made for that month and Edit moves the still-empty ones | why: Farhath 18 Nov | held by: index.html#wpTargetMonth
 - Pipeline Quick add selects show their full words on a phone: 42px high, Client on its own line | why: 18 Nov click-path, the Type, Client and Month words were cut | held by: index.html#qaClient
 - The dashboard (five stat cards, Pipeline Overview, Recent Activity, Overdue) counts only work created on or after DASH_COUNT_FROM, Colombo midnight, so it starts from 0; the Pipeline, Approved Posts and Team Score still hold older work | why: Thulaib 18 Nov, a clean start without deleting history | held by: index.html#DASH_COUNT_FROM
+- A Post Revision task adds 0 designs to every Weekly Plan total (cells, day row, week column, footer, Designs planned this week, Planned this week box) but stays a job with a tick, so an undone one is still behind | why: Thulaib 20 Dec, a revision is not a new design | held by: index.html#wpDesignsOf
+- Pending Review and the Pipeline Overview Head Review tile leave out slots in Head Review with no picture (slotState 'sent', ticked on WhatsApp, waiting for the upload); if the picture list never loaded the old count stands, never a false 0 | why: Thulaib 20 Dec, 195 of 195 Head Review slots were empty, the card must read 0 | held by: index.html#awaitingUpload
 
 ## 6b. Database change that waits on a yes (18 Nov 2026)
 `migrations/2026-11-18-image-urls.sql` adds `graphic_projects.image_urls jsonb` (additive, rollback in the file). Until it is applied the app runs

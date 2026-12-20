@@ -1,7 +1,7 @@
 # RECIPE: BB Graphic System
 Kind: system
 Live: https://businessboosterlk.github.io/bb-graphic-system/
-Live commit: a84f09b
+Live commit: 6a267fc
 Last verified: 2026-12-20, GRAPHIC COUNTS 1 (Post Revision out of the weekly totals, upload-waiting slots out of Pending Review), revision-and-review.check.mjs 40 of 40
 
 Checked by `python3 ~/bb-systems/qa/recipe-check.py <this folder>`. A fresh chat rebuilds from this file
@@ -46,10 +46,8 @@ open "http://localhost:8761/index.html?selftest"
 Sign in, read the selftest panel: every check PASS (245 of 245 expected on 18 Nov; at a phone width the one toast line fails on old and new code alike, see L-GFX-080; run it ONCE per page load, two overlapping runs fail timing checks), including "Harness: ZERO writes reached the
 database". Run it with the browser pane visible: a hidden 0x0 pane skips every width check.
 
-The dashboard cut-off has its own standing check, writes faked, safe to run any time (second url is origin/main, where it must FAIL):
-```bash
-node dash-count-from.check.mjs http://localhost:8761/index.html <main-url>
-```
+The 18 Nov dashboard cut-off check (dash-count-from.check.mjs) was never committed and is not part of this recipe's
+gates; a copy sits only in the old ~/bb-graphic-system checkout. The 20 Dec check below covers the dashboard counts.
 NOTE 20 Dec 2026: dash-count-from.check.mjs was never committed (it sits only in the main checkout) and its November
 dates have drifted: on 20 Dec it fails 6 of 62 on the live build itself (Completed this month, Overdue). Its two
 Pending Review and Head Review lines now read 0 by design, because its planted Head Review row has no picture.

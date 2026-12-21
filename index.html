@@ -1533,7 +1533,6 @@ const USERS = {
      (checked with SQL on team_members where active). */
   THULAIB: { name:'THULAIB', role:'head', team_member_id:23, label:'Thulaib (CEO)' },
   SHIARA: { name:'SHIARA', role:'head', team_member_id:24, label:'Shiara (COO)' },
-  SUHANA: { name:'SUHANA', role:'designer', team_member_id:3, label:'Suhana' },
   FARHATH: { name:'FARHATH', role:'graphic_head', team_member_id:17, label:'Farhath' },
   AMJATH: { name:'AMJATH', role:'designer', team_member_id:18, label:'Amjath' },
   /* The two SMM seats. Role `smm` is NOT `designer`, so they are never
@@ -1556,14 +1555,16 @@ const USERS = {
    team_member_id may stay null until the team_members row exists; the app
    stores and filters on the NAME, which is what every scope check uses. */
 const DESIGNERS = [
-  { name:'SUHANA',  label:'Suhana',  team_member_id:3,  freelancer:false },
   { name:'FARHATH', label:'Farhath', team_member_id:17, freelancer:false },
   { name:'AMJATH',  label:'Amjath',  team_member_id:18, freelancer:false },
   /* ZULFA removed 2026-09-14 on Thulaib's instruction. Her login and her
      roster entry are gone and her team_members row is marked inactive, NOT
      deleted, so every project and stage move she touched still says who did
      it. Deleting a person deletes the history of their work with them, which
-     is the rule the Video System already follows for its two leavers. */
+     is the rule the Video System already follows for its two leavers.
+     The designer on team_member_id 3 was removed 2026-12-21 the same way
+     (Thulaib: "Yes, remove her"): login and roster entry gone, no project,
+     plan row or stage move deleted or rewritten. */
 ];
 
 /* Fill every <select data-designers="placeholder"> from DESIGNERS. Keeps the
@@ -7548,7 +7549,7 @@ async function runSelfTest(opts){
       ok('Weekly Plan: an SMM sees the whole team too',
          DESIGNERS.every(d=>asSmm.some(r=>r.indexOf(d.label)>-1)), 'rows: '+(asSmm.join(' | ')||'none'));
 
-      const sole=DESIGNERS.find(d=>d.name==='SUHANA')||DESIGNERS[0];
+      const sole=DESIGNERS.find(d=>(USERS[d.name]||{}).role==='designer')||DESIGNERS[0];   /* a current plain designer, never a name written here */
       currentUser={name:sole.name, role:'designer', label:sole.label, team_member_id:sole.team_member_id};
       try{ wpRender(); }catch(e){}
       await new Promise(r=>setTimeout(r,200));

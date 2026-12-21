@@ -1,8 +1,8 @@
 # RECIPE: BB Graphic System
 Kind: system
 Live: https://businessboosterlk.github.io/bb-graphic-system/
-Live commit: 6a267fc
-Last verified: 2026-12-20, GRAPHIC COUNTS 1 (Post Revision out of the weekly totals, upload-waiting slots out of Pending Review), revision-and-review.check.mjs 40 of 40
+Live commit: 2e257bc
+Last verified: 2026-12-21, GRAPHIC LEAVERS 1 (a designer who left loses the login, the Weekly Plan row and every designer option), on the live address: leavers.check.mjs 36 of 36, revision-and-review.check.mjs 38 of 38
 
 Checked by `python3 ~/bb-systems/qa/recipe-check.py <this folder>`. A fresh chat rebuilds from this file
 alone. Anything that lives only in a chat is lost: write it here or it did not happen.
@@ -57,6 +57,11 @@ The 20 Dec counts have their own check, writes faked, proven both ways (the old 
 node revision-and-review.check.mjs http://127.0.0.1:8861/index.html https://businessboosterlk.github.io/bb-graphic-system/index.html
 ```
 
+A leaver has no way in and no place in any list (writes faked; pass the build before the leaver was removed as a second url to prove it can fail):
+```bash
+node leavers.check.mjs http://127.0.0.1:8861/index.html
+```
+
 ## 5. Deliver or deploy
 ```bash
 cd ~/bb-graphic-system
@@ -83,6 +88,7 @@ time, or the team's phones keep serving the old build.
 - The dashboard (five stat cards, Pipeline Overview, Recent Activity, Overdue) counts only work created on or after DASH_COUNT_FROM, Colombo midnight, so it starts from 0; the Pipeline, Approved Posts and Team Score still hold older work | why: Thulaib 18 Nov, a clean start without deleting history | held by: index.html#DASH_COUNT_FROM
 - A Post Revision task adds 0 designs to every Weekly Plan total (cells, day row, week column, footer, Designs planned this week, Planned this week box) but stays a job with a tick, so an undone one is still behind | why: Thulaib 20 Dec, a revision is not a new design | held by: index.html#wpDesignsOf
 - Pending Review and the Pipeline Overview Head Review tile leave out slots in Head Review with no picture (slotState 'sent', ticked on WhatsApp, waiting for the upload); if the picture list never loaded the old count stands, never a false 0 | why: Thulaib 20 Dec, 195 of 195 Head Review slots were empty, the card must read 0 | held by: index.html#awaitingUpload
+- A designer who leaves is removed from USERS and DESIGNERS only, plus their app_pin row and team_members active = false; their projects, plan rows and stage history are never deleted or rewritten, and open work gets a new owner from Thulaib, never a guess. The same PIN opens Booster's Graphic door, so the app_pin row must go too | why: Thulaib 21 Dec | held by: leavers.check.mjs#accept
 
 ## 6b. Database change that waits on a yes (18 Nov 2026)
 `migrations/2026-11-18-image-urls.sql` adds `graphic_projects.image_urls jsonb` (additive, rollback in the file). Until it is applied the app runs
@@ -96,3 +102,6 @@ yyviiwnqgphyklcoijyd.
 ## 8. Not on disk
 The Supabase service role key and the team's PINs (server side since 7 Oct 2026). The DB trigger behind
 decision 98 lives in Supabase migrations, not this folder. Nothing else: the app is one file.
+
+## 9. Run costs
+- 2026-12-21 | first | 1 points | GRAPHIC LEAVERS 1: week read 45 at the start and 46 at the end, whole account, so other chats are in it
